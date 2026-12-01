@@ -5,7 +5,8 @@ Building
 
 COASTER is built with a single CMake superbuild. It compiles AMReX, ERF and
 REMORA from the submodules under ``Submodules/`` as libraries and links them
-into the ``coaster`` executable. For build options that belong to one solver,
+into the ``coaster`` executable. CMake is the only supported build system:
+unlike ERF and REMORA, COASTER has no GNU make build. For build options that belong to one solver,
 see the `ERF documentation <https://erf.readthedocs.io/en/latest/>`_ and the
 `REMORA documentation <https://remora-ocean.readthedocs.io/en/latest/>`_.
 

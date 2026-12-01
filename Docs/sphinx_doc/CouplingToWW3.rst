@@ -34,9 +34,10 @@ WW3 build therefore cannot run ERF with REMORA alone; keep a second build
 without the option for that.
 
 WW3 comes from the ``erf-model/WW3`` fork in ``Submodules/WW3``, whose
-``mpmd`` branch carries the exchange. Build its ``ww3_shel`` with an MPI
-switch file, as for its ``ww3_ts3`` regression test (``ST6_PR1_MPI``),
-following WW3's own instructions.
+``mpmd`` branch carries the exchange. ``COASTER_ENABLE_WW3`` does not build
+WW3: ``ww3_shel`` is built separately, with WW3's own CMake, using an MPI
+switch file as for its ``ww3_ts3`` regression test (``ST6_PR1_MPI``).
+``run_cmake_test``, below, does that build before it launches the run.
 
 Running
 -------
