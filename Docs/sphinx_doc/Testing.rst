@@ -173,6 +173,29 @@ The CI workflow runs only the ``compile``, ``restart`` and ``parallel``
 labels, so it runs ``parallel_nonfinite_guards_np<N>`` but not the serial
 tests above. Run those locally with ``-L coupling``.
 
+Tests of a WW3 build
+--------------------
+
+A build with ``COASTER_ENABLE_WW3`` runs only as one program of an MPMD pair
+with WW3, so it registers none of the tests above. It registers three tests,
+labeled ``ww3``, that pair ``coaster`` with ``tests/fake_ww3``: a small C++
+program that speaks WW3's side of the exchange (see :ref:`CouplingToWW3`)
+without WW3 itself, on the ``Exec/WW3_ABL`` deck.
+
+``ww3_fake_exchange``
+   Three exchanges with ERF on two ranks: the wind gathered from both, the
+   wave fields handed back, the land masks matching.
+
+``ww3_fake_grid_mismatch``
+   A wave grid one cell narrower than ERF's level 0 stops the run.
+
+``ww3_fake_mask_mismatch``
+   A WW3 land point over ERF water stops the run, and the report names the
+   cell.
+
+They need no Fortran compiler and no WW3 build. A run with WW3 itself is not in
+the suite.
+
 What the suite does not cover
 -----------------------------
 

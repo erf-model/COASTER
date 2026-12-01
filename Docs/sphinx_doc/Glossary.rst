@@ -39,6 +39,11 @@ Exchange
       * ``flux``: the atmosphere exports computed stress, heat, moisture and
         radiation lanes directly.
 
+   MPMD pair
+      Two MPI programs launched together (``mpiexec -np N a : -np M b``) whose
+      ``MPI_COMM_WORLD`` ``amrex::MPMD`` splits into one communicator for
+      each. COASTER and WW3 run as one; see :ref:`CouplingToWW3`.
+
    A2O
    O2A
       Atmosphere-to-ocean and ocean-to-atmosphere. Used in parameter names

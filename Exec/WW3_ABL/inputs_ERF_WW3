@@ -1,0 +1,80 @@
+# ERF coupled to WaveWatch III, with no ocean model: a periodic neutral ABL over water
+# whose sea-surface roughness comes from the wave height and wavelength WW3 computes.
+#
+# Ported from ERF's Exec/CanonicalTests/ABL/WW3_coupling/inputs_mpmd, the deck for the
+# coupling when it lived in ERF. COASTER must be built with -DCOASTER_ENABLE_WW3=ON,
+# and runs as the second program of an MPMD pair with WW3 (see README).
+#
+# WW3's grid must be ERF's level-0 grid cell for cell: 41 x 41 here. COASTER exchanges
+# once after ERF's initialization and once before every ERF step, max_step + 1 times in
+# all, and WW3's deck has to make the same number of exchanges.
+
+driver.ocean_model     = none
+driver.wave_model      = ww3
+driver.wave_mask_check = abort   # stop if WW3's land points (Hs < 0) are not ERF's land
+driver.v               = 1
+
+max_step = 8
+
+amrex.fpe_trap_invalid = 0
+
+fabarray.mfiter_tile_size = 1024 1024 1024
+
+# PROBLEM SIZE & GEOMETRY
+erf.prob_lo     =  0.   0.     0.
+erf.prob_extent = 41.  41.  1024.
+erf.n_cell      = 41   41      4
+erf.is_periodic =  1    1      0
+
+# Every column is water
+erf.is_land = 0
+
+zlo.type = "surface_layer"
+zhi.type = "SlipWall"
+
+# TIME STEP CONTROL
+erf.fixed_dt = 1
+
+# DIAGNOSTICS & VERBOSITY
+erf.sum_interval = 1   # timesteps between computing mass
+erf.v            = 1   # verbosity in ERF.cpp
+amr.v            = 1   # verbosity in Amr.cpp
+
+# REFINEMENT / REGRIDDING: the wave fields reach level 0 only
+amr.max_level = 0
+
+# CHECKPOINT FILES
+erf.check_file = chk
+erf.check_int  = 100
+
+# PLOTFILES
+erf.plot_file_1 = plt
+erf.plot_int_1  = 10
+erf.plot_vars_1 = density rhoadv_0 x_velocity y_velocity z_velocity pressure temp theta
+
+# SOLVER CHOICE
+erf.use_gravity = false
+
+erf.molec_diff_type = "None"
+erf.les_type        = "Smagorinsky"
+erf.Cs              = 0.1
+
+erf.init_type = "uniform"
+
+# MOST BOUNDARY (DEFAULT IS ADIABATIC FOR THETA)
+erf.most.zref = 128.0   # half of dz = 1024 / 4
+erf.most.roughness_type_sea = wave_coupled
+
+# PROBLEM PARAMETERS
+prob.rho_0 = 1.0
+prob.A_0   = 1.0
+
+prob.U_0 = 10.0
+prob.V_0 = 0.0
+prob.W_0 = 0.0
+prob.T_0 = 300.0
+
+# Higher values of perturbations lead to instability
+prob.U_0_Pert_Mag = 0.08
+prob.V_0_Pert_Mag = 0.08
+prob.W_0_Pert_Mag = 0.0

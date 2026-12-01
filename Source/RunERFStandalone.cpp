@@ -7,13 +7,24 @@ namespace erf_remora
 void*
 CreateERFSolver (const CoasterMBContainer& container)
 {
-    return static_cast<void*>(new ERF(container.GetAtmRealBox(),
-                                      container.GetMaxLevel(),
-                                      container.GetAtmNCell(),
-                                      container.GetCoord(),
-                                      container.GetRefRatio(),
-                                      container.GetIsPeriodic(),
-                                      "erf"));
+    return CreateERFSolver(container.GetAtmRealBox(),
+                           container.GetMaxLevel(),
+                           container.GetAtmNCell(),
+                           container.GetCoord(),
+                           container.GetRefRatio(),
+                           container.GetIsPeriodic());
+}
+
+void*
+CreateERFSolver (const amrex::RealBox& atm_rb,
+                 int max_level,
+                 const amrex::Vector<int>& n_cell_atm,
+                 int coord,
+                 const amrex::Vector<amrex::IntVect>& ref_ratio,
+                 const amrex::Array<int,AMREX_SPACEDIM>& is_periodic)
+{
+    return static_cast<void*>(new ERF(atm_rb, max_level, n_cell_atm, coord,
+                                      ref_ratio, is_periodic, "erf"));
 }
 
 const amrex::BoxArray&
@@ -122,6 +133,40 @@ ERFPackAtmosphericStates (void* erf_handle,
 {
     static_cast<ERF*>(erf_handle)->PackAtmosphericStates(
         states, time, weight_mf, index_mf, max_stencil_size, dst_mskr);
+}
+
+void
+ERFEnableWaveCoupling (void* erf_handle)
+{
+    static_cast<ERF*>(erf_handle)->EnableDriverWaveCoupling();
+}
+
+void
+ERFGetWaveForcingWind (void* erf_handle,
+                      amrex::MultiFab& wind_speed,
+                      amrex::MultiFab& wind_dir)
+{
+    static_cast<ERF*>(erf_handle)->GetWaveForcingWind(wind_speed, wind_dir);
+}
+
+void
+ERFSetWaveFields (void* erf_handle,
+                 const amrex::MultiFab& hs,
+                 const amrex::MultiFab& lwave)
+{
+    static_cast<ERF*>(erf_handle)->SetWaveFields(hs, lwave);
+}
+
+void
+ERFGetWaveFields (void* erf_handle,
+                 const amrex::MultiFab** hs,
+                 const amrex::MultiFab** lwave)
+{
+    const amrex::MultiFab* h = nullptr;
+    const amrex::MultiFab* l = nullptr;
+    static_cast<ERF*>(erf_handle)->GetWaveFields(h, l);
+    if (hs) { *hs = h; }
+    if (lwave) { *lwave = l; }
 }
 
 amrex::Real

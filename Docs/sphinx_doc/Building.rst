@@ -67,6 +67,11 @@ REMORA.
      - ``2;4``
      - MPI rank counts swept by the parallel tests. ``2;4;6;8`` gives the full
        sweep.
+   * - ``COASTER_ENABLE_WW3``
+     - ``OFF``
+     - Couple ERF to WaveWatch III. A build with it runs only as one program of
+       an MPMD pair with WW3, never as ERF with REMORA alone, and needs
+       ``ERF_REMORA_ENABLE_MPI``. See :ref:`CouplingToWW3`.
    * - ``ERF_REMORA_GPU_BACKEND``
      - ``NONE``
      - ``CUDA`` builds AMReX, ERF, REMORA, Kokkos and the driver for NVIDIA

@@ -7,7 +7,9 @@ COASTER couples the atmosphere model `ERF <https://github.com/erf-model/ERF>`_
 and the ocean model `REMORA <https://github.com/remora-ocean/REMORA>`_ in a
 single executable. A driver owns the coupling clock, remaps the exchanged
 fields between the two grids, and moves surface state and fluxes between the
-solvers. ERF and REMORA never call each other directly.
+solvers. ERF and REMORA never call each other directly. COASTER can instead
+couple ERF to the wave model WaveWatch III (WW3), which runs as a separate
+program; see :ref:`CouplingToWW3`.
 
 ERF, REMORA and the `AMReX <https://github.com/AMReX-Codes/amrex>`_ framework
 they are built on each have their own documentation. This documentation covers
@@ -27,6 +29,7 @@ summarized and linked rather than repeated.
    GettingStarted
    Building
    Inputs
+   CouplingToWW3
    ExampleProblems
    Output
    Glossary

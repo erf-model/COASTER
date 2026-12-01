@@ -1,7 +1,11 @@
 #include "CoasterMBContainer.H"
 #include "CoupledRestartUtils.H"
 #include "CoupledCadence.H"
+#include "ERFTopology.H"
 #include "StandaloneSolverRuns.H"
+#ifdef COASTER_USE_WW3
+#include "RunAtmosphereWaves.H"
+#endif
 
 #include <AMReX.H>
 #include <AMReX_Math.H>
@@ -16,6 +20,11 @@
 
 #ifdef ERF_USE_NETCDF
 #include <netcdf.h>
+#endif
+
+#ifdef COASTER_USE_WW3
+#include <AMReX_MPMD.H>
+#include <mpi.h>
 #endif
 
 #include <algorithm>
@@ -155,10 +164,49 @@ BuildRestartState (const erf_remora::restart::CheckpointHeaderMetadata& erf_meta
 }
 }
 
+namespace
+{
+// Shut down what main started, in reverse order
+int
+FinalizeCoaster ()
+{
+    amrex::Print() << "coaster run completed\n";
+
+#ifdef COASTER_USE_WW3
+    // WW3 waits at a barrier on MPI_COMM_WORLD before it finalizes (ww3_shel.F90)
+    MPI_Barrier(MPI_COMM_WORLD);
+#endif
+
+#ifdef ERF_USE_KOKKOS
+    if (Kokkos::is_initialized()) {
+        Kokkos::finalize();
+    }
+#endif
+
+    amrex::Finalize();
+
+#ifdef COASTER_USE_WW3
+    // MPMD::Initialize started MPI, so MPMD::Finalize ends it
+    amrex::MPMD::Finalize();
+#endif
+
+    return 0;
+}
+} // namespace
+
 int
 main (int argc, char* argv[])
 {
+#ifdef COASTER_USE_WW3
+    // Built with WW3, COASTER always runs as one program of an amrex::MPMD pair with
+    // WW3 (mpiexec -np N ww3_shel : -np M coaster inputs): MPMD::Initialize splits
+    // MPI_COMM_WORLD with collectives WW3 makes too, so whether WW3 is there cannot be
+    // asked at run time without hanging a run where it is.
+    MPI_Comm coaster_comm = amrex::MPMD::Initialize(argc, argv);
+    amrex::Initialize(argc, argv, true, coaster_comm);
+#else
     amrex::Initialize(argc, argv);
+#endif
 
 #ifdef ERF_USE_NETCDF
     InitializeNetCDFWithTrapsHeld();
@@ -223,6 +271,49 @@ main (int argc, char* argv[])
         amrex::ParmParse().remove("remora.stop_time");
 
         amrex::ParmParse pp_driver("driver");
+
+        // What ERF is coupled to: REMORA (driver.ocean_model = remora) or WW3
+        // (driver.wave_model = ww3), not yet both
+        std::string ocean_model = "remora";
+        pp_driver.query("ocean_model", ocean_model);
+#ifdef COASTER_USE_WW3
+        std::string wave_model = "ww3";
+#else
+        std::string wave_model = "none";
+#endif
+        pp_driver.query("wave_model", wave_model);
+        if (ocean_model != "remora" && ocean_model != "none") {
+            amrex::Abort("Unknown driver.ocean_model = " + ocean_model + ". Valid values: remora, none.");
+        }
+        if (wave_model != "ww3" && wave_model != "none") {
+            amrex::Abort("Unknown driver.wave_model = " + wave_model + ". Valid values: ww3, none.");
+        }
+#ifdef COASTER_USE_WW3
+        if (wave_model != "ww3") {
+            amrex::Abort("This COASTER is built with COASTER_ENABLE_WW3, so it runs only as one "
+                         "program of an MPMD pair with WW3 (driver.wave_model = ww3). Build "
+                         "without it to run ERF with REMORA alone.");
+        }
+#else
+        if (wave_model == "ww3") {
+            amrex::Abort("driver.wave_model = ww3 needs COASTER built with -DCOASTER_ENABLE_WW3=ON");
+        }
+#endif
+        if (wave_model == "ww3" && ocean_model == "remora") {
+            amrex::Abort("ERF coupled to both REMORA and WW3 is not supported yet; "
+                         "set driver.ocean_model = none to couple ERF to WW3");
+        }
+        if (ocean_model == "none" && wave_model == "none") {
+            amrex::Abort("driver.ocean_model = none leaves ERF with nothing to couple to");
+        }
+#ifdef COASTER_USE_WW3
+        if (ocean_model == "none") {
+            int wave_driver_verbose = 0;
+            pp_driver.query("v", wave_driver_verbose);
+            erf_remora::RunAtmosphereWaves(wave_driver_verbose);
+            return FinalizeCoaster();
+        }
+#endif
 
         int ocean_steps = 2;
         std::string atm2ocn_mode = "state";
@@ -435,38 +526,15 @@ main (int argc, char* argv[])
             }
         }
 
-        amrex::Vector<amrex::Real> atm_lo;
-        amrex::Vector<amrex::Real> atm_hi;
-        amrex::Vector<int> n_cell_atm;
-        amrex::Array<int,AMREX_SPACEDIM> atm_is_periodic{1, 1, 0};
+        const erf_remora::ERFTopology atm_topology = erf_remora::ReadERFTopology();
+        const amrex::Vector<amrex::Real>& atm_lo = atm_topology.lo;
+        const amrex::Vector<amrex::Real>& atm_hi = atm_topology.hi;
+        const amrex::Vector<int>& n_cell_atm = atm_topology.n_cell;
+        const amrex::Array<int,AMREX_SPACEDIM> atm_is_periodic = atm_topology.is_periodic;
         amrex::Vector<amrex::Real> ocn_lo;
         amrex::Vector<amrex::Real> ocn_hi;
         amrex::Vector<int> n_cell_ocn;
         amrex::Array<int,AMREX_SPACEDIM> ocn_is_periodic{1, 1, 0};
-        if (!pp_erf.queryarr("prob_lo", atm_lo, 0, AMREX_SPACEDIM)) {
-            amrex::Abort("Missing required input: erf.prob_lo");
-        }
-        const bool has_erf_prob_hi = pp_erf.queryarr("prob_hi", atm_hi, 0, AMREX_SPACEDIM);
-        amrex::Vector<amrex::Real> atm_extent;
-        const bool has_erf_prob_extent = pp_erf.queryarr("prob_extent", atm_extent, 0, AMREX_SPACEDIM);
-        if (has_erf_prob_hi == has_erf_prob_extent) {
-            amrex::Abort("ERF topology requires exactly one of erf.prob_hi or erf.prob_extent.");
-        }
-        if (has_erf_prob_extent) {
-            atm_hi.resize(AMREX_SPACEDIM);
-            for (int i = 0; i < AMREX_SPACEDIM; ++i) {
-                atm_hi[i] = atm_lo[i] + atm_extent[i];
-            }
-        }
-        if (!pp_erf.queryarr("n_cell", n_cell_atm, 0, AMREX_SPACEDIM)) {
-            amrex::Abort("Missing required input: erf.n_cell");
-        }
-        amrex::Vector<int> atm_periodic_vec;
-        if (!pp_erf.queryarr("is_periodic", atm_periodic_vec, 0, AMREX_SPACEDIM)) {
-            amrex::Abort("Missing required input: erf.is_periodic");
-        }
-        atm_is_periodic = {atm_periodic_vec[0], atm_periodic_vec[1], atm_periodic_vec[2]};
-
         if (!pp_rem.queryarr("prob_lo", ocn_lo, 0, AMREX_SPACEDIM)) {
             amrex::Abort("Missing required input: remora.prob_lo");
         }
@@ -554,15 +622,6 @@ main (int argc, char* argv[])
     } catch (const std::exception& error) {
         amrex::Abort(error.what());
     }
-    amrex::Print() << "coaster run completed\n";
 
-#ifdef ERF_USE_KOKKOS
-    if (Kokkos::is_initialized()) {
-        Kokkos::finalize();
-    }
-#endif
-
-    amrex::Finalize();
-
-    return 0;
+    return FinalizeCoaster();
 }

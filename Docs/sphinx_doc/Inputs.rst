@@ -114,8 +114,23 @@ Coupling
    * - Parameter
      - Default
      - Meaning
+   * - ``driver.ocean_model``
+     - ``remora``
+     - ``remora`` or ``none``: whether ERF is coupled to REMORA. ``none``
+       needs ``driver.wave_model = ww3``. See :ref:`CouplingToWW3`.
+   * - ``driver.wave_model``
+     - ``ww3`` in a build with ``COASTER_ENABLE_WW3``, else ``none``
+     - ``ww3`` or ``none``: whether ERF is coupled to WW3. A build with
+       ``COASTER_ENABLE_WW3`` accepts only ``ww3``, a build without it only
+       ``none``, and ``ww3`` cannot yet be combined with REMORA.
+   * - ``driver.wave_mask_check``
+     - ``abort``
+     - With WW3: ``abort``, ``warn`` or ``off``. At every exchange the cells
+       where WW3 sends a negative wave height, its land points, are compared
+       with ERF's land mask, and a mismatch stops the run, is reported, or is
+       not looked for. See :ref:`sec:WW3LandMask`.
    * - ``driver.coupling_direction``
-     - required
+     - required with REMORA
      - ``ERFtoREMORA`` (one-way) or ``two_way``. Case-insensitive. See
        :ref:`CouplingOverview`.
    * - ``driver.atm2ocn_mode``

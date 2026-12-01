@@ -11,6 +11,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(ERF_REMORA_ENABLE_MPI "Enable MPI across AMReX/ERF/REMORA" ON)
 option(ERF_REMORA_ENABLE_OPENMP "Enable OpenMP across AMReX/ERF/REMORA" OFF)
 option(ERF_REMORA_ENABLE_TESTS "Enable top-level tests" OFF)
+option(COASTER_ENABLE_WW3
+       "Couple ERF to WaveWatch III: COASTER then runs as one program of an MPMD pair with WW3"
+       OFF)
+if(COASTER_ENABLE_WW3 AND NOT ERF_REMORA_ENABLE_MPI)
+  message(FATAL_ERROR "COASTER_ENABLE_WW3 needs ERF_REMORA_ENABLE_MPI: WW3 is a separate MPI program")
+endif()
 set(ERF_REMORA_GPU_BACKEND NONE CACHE STRING "GPU backend for AMReX, ERF, REMORA and the driver")
 set_property(CACHE ERF_REMORA_GPU_BACKEND PROPERTY STRINGS NONE CUDA)
 if(ERF_REMORA_GPU_BACKEND STREQUAL "CUDA")
@@ -200,6 +206,14 @@ target_link_libraries(
     remora_api
 )
 
+if(COASTER_ENABLE_WW3)
+  target_sources(coaster PRIVATE
+    Source/CoasterWaveCoupler.cpp
+    Source/RunAtmosphereWaves.cpp
+  )
+  target_compile_definitions(coaster PRIVATE COASTER_USE_WW3)
+endif()
+
 # The driver's own sources launch AMReX device lambdas, so they compile as CUDA too.
 if(_erf_remora_cuda)
   setup_target_for_cuda_compilation(coaster)
@@ -216,7 +230,49 @@ install(
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-if(ERF_REMORA_ENABLE_TESTS)
+if(ERF_REMORA_ENABLE_TESTS AND COASTER_ENABLE_WW3)
+  # A WW3 build runs only as one program of an MPMD pair with WW3, so it cannot run the
+  # ERF <-> REMORA tests below. Its tests pair it with tests/fake_ww3, which speaks
+  # WW3's side of the exchange without WW3 itself.
+  enable_testing()
+  if(NOT MPIEXEC_EXECUTABLE)
+    find_package(MPI REQUIRED COMPONENTS CXX)
+  endif()
+  add_executable(fake_ww3 tests/fake_ww3.cpp)
+  target_link_libraries(fake_ww3 PRIVATE AMReX::amrex)
+
+  set(_ww3_deck ${CMAKE_CURRENT_SOURCE_DIR}/Exec/WW3_ABL/inputs_ERF_WW3)
+  # The deck's grid is 41 x 41; max_step=2 is three exchanges, one at initialization
+  set(_ww3_runtime max_step=2 erf.plot_int_1=-1 erf.check_int=-1)
+
+  function(coaster_add_ww3_test _name _coaster_nprocs)
+    set(_workdir ${CMAKE_CURRENT_BINARY_DIR}/ww3_tests/${_name})
+    file(MAKE_DIRECTORY ${_workdir})
+    add_test(
+      NAME ${_name}
+      COMMAND
+        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 1 $<TARGET_FILE:fake_ww3> ${ARGN}
+        : ${MPIEXEC_NUMPROC_FLAG} ${_coaster_nprocs} $<TARGET_FILE:coaster> ${_ww3_deck} ${_ww3_runtime}
+      WORKING_DIRECTORY ${_workdir})
+  endfunction()
+
+  # The exchange itself: three of them, with the wind gathered from two ranks
+  coaster_add_ww3_test(ww3_fake_exchange 2 41 41 3)
+  set_tests_properties(ww3_fake_exchange PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "2 ERF steps and 3 exchanges"
+    FAIL_REGULAR_EXPRESSION "masks of ERF and WW3 disagree;must be the same, cell for cell")
+  # A wave grid that is not ERF's stops the run
+  coaster_add_ww3_test(ww3_fake_grid_mismatch 1 40 41 3)
+  set_tests_properties(ww3_fake_grid_mismatch PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "must be the same, cell for cell")
+  # A WW3 land point over ERF water stops the run (driver.wave_mask_check = abort)
+  coaster_add_ww3_test(ww3_fake_mask_mismatch 1 41 41 3 land 5 7)
+  set_tests_properties(ww3_fake_mask_mismatch PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "\\(5,7\\) water in ERF, land in WW3")
+elseif(ERF_REMORA_ENABLE_TESTS)
   enable_testing()
   add_executable(test_coupled_cadence tests/test_coupled_cadence.cpp)
   target_include_directories(test_coupled_cadence PRIVATE Source)
