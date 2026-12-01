@@ -177,7 +177,7 @@ Tests of a WW3 build
 --------------------
 
 A build with ``COASTER_ENABLE_WW3`` runs only as one program of an MPMD pair
-with WW3, so it registers none of the tests above. It registers five tests,
+with WW3, so it registers none of the tests above. It registers eight tests,
 labeled ``ww3``, that pair ``coaster`` with ``tests/fake_ww3``: a small C++
 program that speaks WW3's side of the exchange (see :ref:`CouplingToWW3`)
 without WW3 itself, on the ``Exec/WW3_ABL`` deck.
@@ -185,6 +185,17 @@ without WW3 itself, on the ``Exec/WW3_ABL`` deck.
 ``ww3_fake_exchange``
    Three exchanges with ERF on two ranks: the wind gathered from both, the
    wave fields handed back, the land masks matching.
+
+``ww3_fake_exchange_interval``
+   An exchange every two ERF steps (``driver.exchange_interval = 144``): four
+   steps make three exchanges.
+
+``ww3_fake_exchange_interval_not_multiple``
+   An exchange interval that is not a whole number of ERF steps stops the run.
+
+``ww3_fake_exchange_interval_dt_lowered``
+   An ``erf.fixed_dt`` over ERF's CFL limit, which ERF lowers, stops a run with
+   an exchange interval.
 
 ``ww3_fake_ring``
    The exchange of ``ww3_fake_exchange`` with a regional WW3 grid: ERF's grid

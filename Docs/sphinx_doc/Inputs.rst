@@ -123,6 +123,11 @@ Coupling
      - ``ww3`` or ``none``: whether ERF is coupled to WW3. A build with
        ``COASTER_ENABLE_WW3`` accepts only ``ww3``, a build without it only
        ``none``, and ``ww3`` cannot yet be combined with REMORA.
+   * - ``driver.exchange_interval``
+     - ``erf.fixed_dt``
+     - With WW3: seconds between exchanges after the first, an integer
+       multiple of ``erf.fixed_dt``. WW3's deck must make an exchange at the
+       same times. See :ref:`CouplingToWW3`.
    * - ``driver.wave_mask_check``
      - ``abort``
      - With WW3: ``abort``, ``warn`` or ``off``. At every exchange the cells

@@ -5,12 +5,12 @@
 # coupling when it lived in ERF. COASTER must be built with -DCOASTER_ENABLE_WW3=ON,
 # and runs as the second program of an MPMD pair with WW3 (see README).
 #
-# The grid is that of WW3's ww3_ts3 regression test: 43 x 43 points 25 km apart from
+# The grid and clock are those of WW3's ww3_ts3 regression test: 43 x 43 points 25 km apart from
 # -525 km, whose outermost points are WW3's boundary. ERF's 41 x 41 cells of 25 km are
 # centered on the 41 x 41 interior (sea) points, from -500 km to 500 km, and COASTER
-# drops the ring. COASTER exchanges once after ERF's initialization and once before
-# every ERF step, max_step + 1 times in all, and WW3's deck has to make the same number
-# of exchanges.
+# drops the ring. COASTER exchanges once after ERF's initialization and then at the
+# start of every driver.exchange_interval, and WW3's deck has to make the same number
+# of exchanges (COASTER prints how many it will make).
 
 driver.ocean_model     = none
 driver.wave_model      = ww3
@@ -21,10 +21,11 @@ driver.v               = 1
 #    and the perturbations below. Without it the wind starts, and stays, at zero.
 erf.prob_name = "ABL"
 
-# ww3_ts3 runs from 00:00 to 05:00 in steps of 720 s and exchanges once per step and
-#    once at the start, 26 times; max_step = 25 makes COASTER's 26. (ERF covers 1800 s
-#    of WW3's 5 h: the exchange is once per ERF step, not on a common clock.)
-max_step = 25
+# ww3_ts3 runs from 00:00 to 05:00 in steps of 720 s and exchanges once at the start
+#    and once per step, 26 times. An exchange every 720 s over 5 h (250 ERF steps of
+#    72 s) makes COASTER's 26, with the two models on the same clock.
+driver.exchange_interval = 720
+max_step = 250
 
 amrex.fpe_trap_invalid = 0
 
