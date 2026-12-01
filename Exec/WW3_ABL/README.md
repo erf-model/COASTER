@@ -29,5 +29,10 @@ the `ww3_ts3` inputs:
 
     mpiexec -np 1 ww3_shel : -np 1 /path/to/coaster /path/to/inputs_ERF_WW3
 
-WW3's grid must be ERF's level-0 grid cell for cell (41 x 41 here), and WW3's
-deck must make `max_step + 1` exchanges, the number COASTER makes.
+ERF's grid is 41 x 41 cells of 25 km, centered on the sea points of the
+`ww3_ts3` grid: 43 x 43 points 25 km apart, whose outermost ring is WW3's
+boundary and is dropped by COASTER. WW3's grid must be ERF's level-0 grid
+either cell for cell or with such a ring, and WW3's deck must make
+`max_step + 1` exchanges, the number COASTER makes: `ww3_ts3` makes 26
+(one at the start, one per 720 s step to 05:00), hence `max_step = 25`. With
+any other count the program that wants one more exchange waits forever.

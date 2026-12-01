@@ -141,23 +141,46 @@ CoasterWaveCoupler::ReceiveWaves ()
     }
     ParallelDescriptor::Bcast(dims, 2, 0);
 
-    // Hs and L are copied cell for cell, so the wave grid has to be ERF's level-0 grid
-    if (dims[0] != m_domain2d.length(0) || dims[1] != m_domain2d.length(1)) {
+    // WW3's grid is either ERF's level-0 grid cell for cell, or that grid with a ring of
+    //    one cell around it: a regional WW3 grid keeps its outermost points for the
+    //    boundary, so its sea points are the interior. The ring is dropped.
+    const int nx_erf = m_domain2d.length(0);
+    const int ny_erf = m_domain2d.length(1);
+    int ring = -1;
+    if (dims[0] == nx_erf && dims[1] == ny_erf) {
+        ring = 0;
+    } else if (dims[0] == nx_erf + 2 && dims[1] == ny_erf + 2) {
+        ring = 1;
+    }
+    if (ring < 0) {
         Abort("WW3 sends a " + std::to_string(dims[0]) + " x " + std::to_string(dims[1]) +
-              " wave grid, but ERF's level 0 is " + std::to_string(m_domain2d.length(0)) +
-              " x " + std::to_string(m_domain2d.length(1)) +
-              ": the two grids must be the same, cell for cell");
+              " wave grid, but ERF's level 0 is " + std::to_string(nx_erf) +
+              " x " + std::to_string(ny_erf) +
+              ": the two grids must be the same, cell for cell, or WW3's must be ERF's with a ring of one cell");
+    }
+    if (m_verbose > 0 && m_num_exchanges == 0) {
+        Print() << "[wave] WW3's grid is " << dims[0] << " x " << dims[1]
+                << (ring == 1 ? ": ERF's level 0 with a ring of one cell, which is dropped\n"
+                              : ": ERF's level 0 cell for cell\n");
     }
 
     for (MFIter mfi(m_hs_one); mfi.isValid(); ++mfi) {
-        const auto n = static_cast<int>(mfi.validbox().numPts());
+        const auto n = static_cast<int>(dims[0]) * static_cast<int>(dims[1]);
         std::vector<double> hs_recv(n), lw_recv(n);
         MPI_Recv(hs_recv.data(), n, MPI_DOUBLE, m_other_root,
                  f ? tag_hs.first : tag_hs.second, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
         MPI_Recv(lw_recv.data(), n, MPI_DOUBLE, m_other_root,
                  f ? tag_lw.first : tag_lw.second, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-        std::copy(hs_recv.begin(), hs_recv.end(), m_hs_one[mfi].dataPtr());
-        std::copy(lw_recv.begin(), lw_recv.end(), m_lw_one[mfi].dataPtr());
+        // Cell (i,j) of ERF's domain is point (i+ring, j+ring) of WW3's grid, x fastest
+        const auto hs = m_hs_one[mfi].array();
+        const auto lw = m_lw_one[mfi].array();
+        const auto lo = amrex::lbound(m_domain2d);
+        amrex::LoopOnCpu(mfi.validbox(), [&] (int i, int j, int k)
+        {
+            const int p = (i - lo.x + ring) + (j - lo.y + ring) * dims[0];
+            hs(i,j,k) = static_cast<Real>(hs_recv[p]);
+            lw(i,j,k) = static_cast<Real>(lw_recv[p]);
+        });
     }
 
     ERFSetWaveFields(m_erf, m_hs_one, m_lw_one);
