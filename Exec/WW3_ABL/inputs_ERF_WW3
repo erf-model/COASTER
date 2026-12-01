@@ -17,7 +17,10 @@ driver.wave_model      = ww3
 driver.wave_mask_check = abort   # stop if WW3's land points (Hs < 0) are not ERF's land
 driver.v               = 1
 
-max_step = 8
+# ww3_ts3 runs from 00:00 to 05:00 in steps of 720 s and exchanges once per step and
+#    once at the start, 26 times; max_step = 25 makes COASTER's 26. (ERF covers 1800 s
+#    of WW3's 5 h: the exchange is once per ERF step, not on a common clock.)
+max_step = 25
 
 amrex.fpe_trap_invalid = 0
 
