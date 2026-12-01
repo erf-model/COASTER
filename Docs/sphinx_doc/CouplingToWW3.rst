@@ -74,7 +74,14 @@ in ``regtests/ww3_ts3/work``.
 COASTER exchanges once after ERF's initialization and once before every ERF
 step: ``max_step + 1`` exchanges in all. WW3 exchanges from inside its own time
 loop, so its deck has to be set up to make the same number; a mismatch leaves
-one program waiting for a message the other never sends.
+one program waiting for a message the other never sends. ``ww3_ts3`` runs from
+00:00 to 05:00 in steps of 720 s and makes 26 exchanges, one at the start and
+one per step, which is why ``Exec/WW3_ABL/inputs_ERF_WW3`` sets
+``max_step = 25``.
+
+WW3 can run on any number of ranks: ``ww3_shel`` broadcasts the wind it
+receives to all of them and gathers :math:`H_s` and :math:`L` from all of them
+before sending.
 
 The exchange
 ------------
@@ -89,9 +96,11 @@ whose center is at or below 10 m (the lowest cell when
    \theta = \arctan\frac{v}{u} \ (+\pi \text{ when } u < 0)
 
 with :math:`u, v` along the grid axes and :math:`\theta` counterclockwise from
-the grid :math:`x` axis, in :math:`(-\pi/2, 3\pi/2)`. WW3 sends back
-:math:`H_s` and :math:`L`, which ERF's surface layer reads until the next
-exchange.
+the grid :math:`x` axis, in :math:`(-\pi/2, 3\pi/2)`. WW3 uses this wind in
+place of its own on every sea point, at every one of its time steps until the
+next exchange; its own wind input (``wind.ww3`` for ``ww3_ts3``) is still read
+but overwritten. WW3 sends back :math:`H_s` and :math:`L`, which ERF's surface
+layer reads until the next exchange.
 
 Every array is doubles with :math:`x` fastest: the wind on ERF's level-0 grid,
 and :math:`H_s` and :math:`L` on WW3's ``nx * ny`` grid. WW3's grid must be
@@ -170,9 +179,12 @@ Limitations
 -----------
 
 * WW3 and REMORA cannot yet both be coupled to ERF.
-* WW3's grid must be ERF's level-0 grid. The wave fields reach level 0 only,
-  and a run with ``wave_coupled`` roughness stops at a refined level that has
-  a surface layer.
+* ERF and WW3 exchange once per ERF step, not on a common clock: in
+  ``Exec/WW3_ABL``, ERF's 25 steps of 72 s cover 1800 s while WW3's 26 calls
+  cover 5 h.
+* WW3's grid must be ERF's level-0 grid, cell for cell or with a ring of one
+  cell. The wave fields reach level 0 only, and a run with ``wave_coupled``
+  roughness stops at a refined level that has a surface layer.
 * The 10 m level is found from the uniform :math:`\Delta z`, so the grid must
   have no terrain and no stretching.
 * The wind is along the grid axes, not turned to east and north.
