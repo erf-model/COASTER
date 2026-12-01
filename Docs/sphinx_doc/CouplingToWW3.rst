@@ -33,9 +33,9 @@ there cannot be found out at run time without hanging a run where it is. A
 WW3 build therefore cannot run ERF with REMORA alone; keep a second build
 without the option for that.
 
-WW3 comes from the ``erf-model/WW3`` fork in ``Submodules/WW3``, on its
-``mpmd`` branch, which carries the exchange. Build its ``ww3_shel`` with an
-MPI switch file, as for its ``ww3_ts3`` regression test (``ST6_PR1_MPI``),
+WW3 comes from the ``erf-model/WW3`` fork in ``Submodules/WW3``, whose
+``mpmd`` branch carries the exchange. Build its ``ww3_shel`` with an MPI
+switch file, as for its ``ww3_ts3`` regression test (``ST6_PR1_MPI``),
 following WW3's own instructions.
 
 Running
@@ -57,6 +57,18 @@ either order:
 
 ``Exec/WW3_ABL/inputs_ERF_WW3`` is a periodic, neutral atmospheric boundary
 layer over water, ported from the ERF deck the coupling was developed with.
+WW3's regression-test script builds WW3 and makes this launch for its
+``ww3_ts3`` case:
+
+.. code-block:: bash
+
+   cd Submodules/WW3/regtests
+   ./bin/run_cmake_test -C MPMD -n 2 -p mpirun -f -s ST6_PR1_MPI -w work ../model ww3_ts3
+
+It pairs ``ww3_shel`` with ``build/coaster`` and
+``Exec/WW3_ABL/inputs_ERF_WW3``, giving each half of the ``-n`` ranks; set
+``MPMD_EXE`` and ``MPMD_INPUTS`` for another executable or deck. The output is
+in ``regtests/ww3_ts3/work``.
 
 COASTER exchanges once after ERF's initialization and once before every ERF
 step: ``max_step + 1`` exchanges in all. WW3 exchanges from inside its own time

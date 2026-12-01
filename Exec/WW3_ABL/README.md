@@ -18,8 +18,14 @@ switch (see the COASTER documentation, `CouplingToWW3.rst`).
 
 ## Run
 
-WW3 first, COASTER second, from a WW3 work directory holding the `ww3_ts3`
-regression-test inputs:
+WW3's regression-test script builds WW3 and runs it with `build/coaster` and
+this deck (set `MPMD_EXE` and `MPMD_INPUTS` for others):
+
+    cd Submodules/WW3/regtests
+    ./bin/run_cmake_test -C MPMD -n 2 -p mpirun -f -s ST6_PR1_MPI -w work ../model ww3_ts3
+
+or by hand, WW3 first and COASTER second, from a WW3 work directory holding
+the `ww3_ts3` inputs:
 
     mpiexec -np 1 ww3_shel : -np 1 /path/to/coaster /path/to/inputs_ERF_WW3
 
