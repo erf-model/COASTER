@@ -93,10 +93,15 @@ the grid :math:`x` axis, in :math:`(-\pi/2, 3\pi/2)`. WW3 sends back
 :math:`H_s` and :math:`L`, which ERF's surface layer reads until the next
 exchange.
 
-Every array is ``nx * ny`` doubles with :math:`x` fastest. WW3's grid must be
-ERF's level-0 grid cell for cell; the run stops at the first exchange if WW3's
-``nx`` and ``ny`` are not ERF's. The messages, with the tag used when COASTER
-is the first or the second program:
+Every array is doubles with :math:`x` fastest: the wind on ERF's level-0 grid,
+and :math:`H_s` and :math:`L` on WW3's ``nx * ny`` grid. WW3's grid must be
+ERF's level-0 grid either cell for cell, or with a ring of one cell around it.
+The ring is the regional WW3 grid's outermost points, which are its boundary
+and not sea (WW3 sends them as ``UNDEF``); its sea points are then the interior,
+where ERF's cells are centered, and COASTER drops the ring before handing the
+fields to ERF and before comparing the land masks. The run stops at the first
+exchange if WW3's ``nx`` and ``ny`` are neither ERF's nor ERF's plus two. The
+messages, with the tag used when COASTER is the first or the second program:
 
 .. list-table::
    :header-rows: 1

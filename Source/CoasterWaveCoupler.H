@@ -26,9 +26,11 @@ WaveMaskCheck ParseWaveMaskCheck (const std::string& value);
  * programs of an amrex::MPMD pair (mpiexec -np N ww3_shel : -np M coaster).
  *
  * Each Exchange() sends WW3 the 10 m wind speed and direction from ERF's level 0,
- * then receives the significant wave height Hs and mean wavelength L on WW3's grid,
- * which must be ERF's level-0 grid cell for cell. They are handed to ERF for
- * erf.most.roughness_type_sea = wave_coupled. ERF's land mask is not changed: it is
+ * then receives the significant wave height Hs and mean wavelength L on WW3's grid.
+ * That grid must be ERF's level-0 grid cell for cell, or that grid with a ring of
+ * one cell around it (a regional WW3 grid, whose outermost points are its boundary
+ * and whose sea points are the interior); the ring is dropped. Hs and L are handed
+ * to ERF for erf.most.roughness_type_sea = wave_coupled. ERF's land mask is not changed: it is
  * checked against the land points of WW3, the cells where WW3 sends Hs < 0.
  *
  * Wire protocol, point to point on MPI_COMM_WORLD between the rank 0 of each program
@@ -43,8 +45,9 @@ WaveMaskCheck ParseWaveMaskCheck (const std::string& value);
  *   WW3 -> COASTER  Hs [m]                  MPI_DOUBLE   3 /  2
  *   WW3 -> COASTER  L  [m]                  MPI_DOUBLE   5 /  4
  *
- * Every array is nx*ny values with x fastest. These are the tags ERF's own MPMD
- * exchange (ERF_ReadWaves.cpp) uses, so the erf-model/WW3 fork needs no change.
+ * The wind is ERF's level-0 grid, x fastest, which is the order of WW3's sea points
+ * when they are the interior of its grid. Hs and L are nx*ny values, x fastest. These
+ * are the tags ERF's own MPMD exchange used, so the erf-model/WW3 fork needs no change.
  */
 class CoasterWaveCoupler
 {

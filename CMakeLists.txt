@@ -262,7 +262,18 @@ if(ERF_REMORA_ENABLE_TESTS AND COASTER_ENABLE_WW3)
     LABELS "ww3"
     PASS_REGULAR_EXPRESSION "2 ERF steps and 3 exchanges"
     FAIL_REGULAR_EXPRESSION "masks of ERF and WW3 disagree;must be the same, cell for cell")
-  # A wave grid that is not ERF's stops the run
+  # A regional WW3 grid: ERF's grid with a ring of boundary points, sent as UNDEF and dropped
+  coaster_add_ww3_test(ww3_fake_ring 1 43 43 3 ring)
+  set_tests_properties(ww3_fake_ring PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "2 ERF steps and 3 exchanges"
+    FAIL_REGULAR_EXPRESSION "masks of ERF and WW3 disagree;must be the same, cell for cell")
+  # The land point (6,8) of WW3's ringed grid is cell (5,7) of ERF's
+  coaster_add_ww3_test(ww3_fake_ring_mask_mismatch 1 43 43 3 ring land 6 8)
+  set_tests_properties(ww3_fake_ring_mask_mismatch PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "\\(5,7\\) water in ERF, land in WW3")
+  # A wave grid that is neither ERF's nor ERF's with a ring stops the run
   coaster_add_ww3_test(ww3_fake_grid_mismatch 1 40 41 3)
   set_tests_properties(ww3_fake_grid_mismatch PROPERTIES
     LABELS "ww3"

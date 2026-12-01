@@ -5,9 +5,12 @@
 # coupling when it lived in ERF. COASTER must be built with -DCOASTER_ENABLE_WW3=ON,
 # and runs as the second program of an MPMD pair with WW3 (see README).
 #
-# WW3's grid must be ERF's level-0 grid cell for cell: 41 x 41 here. COASTER exchanges
-# once after ERF's initialization and once before every ERF step, max_step + 1 times in
-# all, and WW3's deck has to make the same number of exchanges.
+# The grid is that of WW3's ww3_ts3 regression test: 43 x 43 points 25 km apart from
+# -525 km, whose outermost points are WW3's boundary. ERF's 41 x 41 cells of 25 km are
+# centered on the 41 x 41 interior (sea) points, from -500 km to 500 km, and COASTER
+# drops the ring. COASTER exchanges once after ERF's initialization and once before
+# every ERF step, max_step + 1 times in all, and WW3's deck has to make the same number
+# of exchanges.
 
 driver.ocean_model     = none
 driver.wave_model      = ww3
@@ -21,9 +24,9 @@ amrex.fpe_trap_invalid = 0
 fabarray.mfiter_tile_size = 1024 1024 1024
 
 # PROBLEM SIZE & GEOMETRY
-erf.prob_lo     =  0.   0.     0.
-erf.prob_extent = 41.  41.  1024.
-erf.n_cell      = 41   41      4
+erf.prob_lo     = -512.5e3  -512.5e3     0.
+erf.prob_extent = 1025.e3   1025.e3   1024.
+erf.n_cell      =   41        41         4
 erf.is_periodic =  1    1      0
 
 # Every column is water
@@ -33,7 +36,8 @@ zlo.type = "surface_layer"
 zhi.type = "SlipWall"
 
 # TIME STEP CONTROL
-erf.fixed_dt = 1
+# The acoustic CFL limit at 25 km is about 110 s; 72 s is a tenth of WW3's 720 s step
+erf.fixed_dt = 72
 
 # DIAGNOSTICS & VERBOSITY
 erf.sum_interval = 1   # timesteps between computing mass
