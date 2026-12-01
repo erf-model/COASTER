@@ -32,7 +32,9 @@ the `ww3_ts3` inputs:
 ERF's grid is 41 x 41 cells of 25 km, centered on the sea points of the
 `ww3_ts3` grid: 43 x 43 points 25 km apart, whose outermost ring is WW3's
 boundary and is dropped by COASTER. WW3's grid must be ERF's level-0 grid
-either cell for cell or with such a ring, and WW3's deck must make
-`max_step + 1` exchanges, the number COASTER makes: `ww3_ts3` makes 26
-(one at the start, one per 720 s step to 05:00), hence `max_step = 25`. With
-any other count the program that wants one more exchange waits forever.
+either cell for cell or with such a ring. COASTER exchanges every
+`driver.exchange_interval` = 720 s, WW3's step, over the 5 h of `ww3_ts3`
+(`max_step = 250` steps of 72 s), so both models are on the same clock and
+make the same 26 exchanges: one at the start and one per 720 s. COASTER prints
+the number it will make; with any other count in WW3's deck, the program that
+wants one more exchange waits forever.

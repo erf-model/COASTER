@@ -71,13 +71,27 @@ It pairs ``ww3_shel`` with ``build/coaster`` and
 ``MPMD_EXE`` and ``MPMD_INPUTS`` for another executable or deck. The output is
 in ``regtests/ww3_ts3/work``.
 
-COASTER exchanges once after ERF's initialization and once before every ERF
-step: ``max_step + 1`` exchanges in all. WW3 exchanges from inside its own time
-loop, so its deck has to be set up to make the same number; a mismatch leaves
-one program waiting for a message the other never sends. ``ww3_ts3`` runs from
-00:00 to 05:00 in steps of 720 s and makes 26 exchanges, one at the start and
-one per step, which is why ``Exec/WW3_ABL/inputs_ERF_WW3`` sets
-``max_step = 25``.
+COASTER exchanges once after ERF's initialization and then at the start of
+every ``driver.exchange_interval`` seconds of ERF time, which must be a whole
+number of ``erf.fixed_dt`` steps (by default one: an exchange before every
+step). It prints, before the run, how many exchanges it will make. WW3
+exchanges once per call of its ``W3WAVE``, which ``ww3_shel`` makes at the start
+and then once per interval of its output times, so its deck has to be set up
+to make the same number; a mismatch leaves one program waiting for a message
+the other never sends.
+
+``ww3_ts3`` runs from 00:00 to 05:00 with an output every 720 s: 26 calls. So
+``Exec/WW3_ABL/inputs_ERF_WW3`` sets ``driver.exchange_interval = 720`` and
+``max_step = 250`` steps of 72 s, and the two models cover the same 5 h. WW3's
+first call reports its initial state only. From the second on, each exchange at
+the start of an interval sends ERF's wind there; WW3 advances through the
+interval with it, and ERF then advances through the interval with the wave
+fields WW3 reached at its end.
+
+The exchanges are counted in ERF steps. If ERF takes a step other than
+``erf.fixed_dt``, for example because the fixed step is over its CFL limit and
+ERF lowers it, the run stops rather than let the exchanges drift off the
+interval. Only the last step, cut short at ``stop_time``, may differ.
 
 WW3 can run on any number of ranks: ``ww3_shel`` broadcasts the wind it
 receives to all of them and gathers :math:`H_s` and :math:`L` from all of them
@@ -179,9 +193,8 @@ Limitations
 -----------
 
 * WW3 and REMORA cannot yet both be coupled to ERF.
-* ERF and WW3 exchange once per ERF step, not on a common clock: in
-  ``Exec/WW3_ABL``, ERF's 25 steps of 72 s cover 1800 s while WW3's 26 calls
-  cover 5 h.
+* Nothing checks that ``driver.exchange_interval`` is the interval of WW3's
+  calls: the two decks must be set up to agree.
 * WW3's grid must be ERF's level-0 grid, cell for cell or with a ring of one
   cell. The wave fields reach level 0 only, and a run with ``wave_coupled``
   roughness stops at a refined level that has a surface layer.

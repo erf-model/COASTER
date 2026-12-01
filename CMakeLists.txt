@@ -242,17 +242,21 @@ if(ERF_REMORA_ENABLE_TESTS AND COASTER_ENABLE_WW3)
   target_link_libraries(fake_ww3 PRIVATE AMReX::amrex)
 
   set(_ww3_deck ${CMAKE_CURRENT_SOURCE_DIR}/Exec/WW3_ABL/inputs_ERF_WW3)
-  # The deck's grid is 41 x 41; max_step=2 is three exchanges, one at initialization
-  set(_ww3_runtime max_step=2 erf.plot_int_1=-1 erf.check_int=-1)
+  # The deck's grid is 41 x 41 and its step 72 s; max_step=2 with an exchange every step
+  #    is three exchanges, one at initialization
+  set(_ww3_runtime max_step=2 driver.exchange_interval=72 erf.plot_int_1=-1 erf.check_int=-1)
 
+  # coaster_add_ww3_test(<name> <coaster ranks> <fake_ww3 arguments> [COASTER <inputs>...])
   function(coaster_add_ww3_test _name _coaster_nprocs)
+    cmake_parse_arguments(PARSE_ARGV 2 _t "" "" "COASTER")
     set(_workdir ${CMAKE_CURRENT_BINARY_DIR}/ww3_tests/${_name})
     file(MAKE_DIRECTORY ${_workdir})
     add_test(
       NAME ${_name}
       COMMAND
-        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 1 $<TARGET_FILE:fake_ww3> ${ARGN}
+        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 1 $<TARGET_FILE:fake_ww3> ${_t_UNPARSED_ARGUMENTS}
         : ${MPIEXEC_NUMPROC_FLAG} ${_coaster_nprocs} $<TARGET_FILE:coaster> ${_ww3_deck} ${_ww3_runtime}
+          ${_t_COASTER}
       WORKING_DIRECTORY ${_workdir})
   endfunction()
 
@@ -262,6 +266,25 @@ if(ERF_REMORA_ENABLE_TESTS AND COASTER_ENABLE_WW3)
     LABELS "ww3"
     PASS_REGULAR_EXPRESSION "2 ERF steps and 3 exchanges"
     FAIL_REGULAR_EXPRESSION "masks of ERF and WW3 disagree;must be the same, cell for cell")
+  # An exchange every two steps: four steps are three exchanges
+  coaster_add_ww3_test(ww3_fake_exchange_interval 1 43 43 3 ring
+    COASTER max_step=4 driver.exchange_interval=144)
+  set_tests_properties(ww3_fake_exchange_interval PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "4 ERF steps and 3 exchanges"
+    FAIL_REGULAR_EXPRESSION "masks of ERF and WW3 disagree;must be the same, cell for cell")
+  # An interval that is not a whole number of ERF steps stops the run
+  coaster_add_ww3_test(ww3_fake_exchange_interval_not_multiple 1 43 43 3 ring
+    COASTER driver.exchange_interval=100)
+  set_tests_properties(ww3_fake_exchange_interval_not_multiple PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "time must be an integer multiple of dt")
+  # A fixed dt over ERF's CFL limit (about 111 s) is lowered, which moves the exchanges
+  coaster_add_ww3_test(ww3_fake_exchange_interval_dt_lowered 1 43 43 3 ring
+    COASTER erf.fixed_dt=200 driver.exchange_interval=400)
+  set_tests_properties(ww3_fake_exchange_interval_dt_lowered PROPERTIES
+    LABELS "ww3"
+    PASS_REGULAR_EXPRESSION "no longer fall every driver.exchange_interval")
   # A regional WW3 grid: ERF's grid with a ring of boundary points, sent as UNDEF and dropped
   coaster_add_ww3_test(ww3_fake_ring 1 43 43 3 ring)
   set_tests_properties(ww3_fake_ring PROPERTIES
