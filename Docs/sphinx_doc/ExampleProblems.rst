@@ -39,6 +39,10 @@ Run the coupled deck, from its own directory.
    * - ``Exec/OCCAMS/inputs_OCCAMS_maximal_1day``
      - ``two_way``
      - Flux contract; one day at the ROMS ocean step, with RRTMGP radiation.
+   * - ``Exec/WW3_ABL/inputs_ERF_WW3``
+     - ERF with WW3
+     - No ocean model; needs a build with ``COASTER_ENABLE_WW3`` and WW3
+       itself. See :ref:`CouplingToWW3`.
 
 Upwelling
 ---------

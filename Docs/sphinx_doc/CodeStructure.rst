@@ -34,6 +34,17 @@ Files
 ``CoasterMBContainer.H``, ``.cpp``
    The driver itself; see below.
 
+``ERFTopology.H``
+   Reads the atmosphere grid from the deck (``erf.prob_lo``, ``erf.prob_hi``
+   or ``erf.prob_extent``, ``erf.n_cell``, ``erf.is_periodic``), for both the
+   REMORA and the WW3 runs.
+
+``CoasterWaveCoupler.H``, ``.cpp``, ``RunAtmosphereWaves.H``, ``.cpp``
+   Built only with ``COASTER_ENABLE_WW3``. The coupler moves the wind to WW3
+   and the wave fields back, and checks the two land masks; its header
+   documents the wire protocol. ``RunAtmosphereWaves`` is the run with ERF
+   and WW3 and no ocean model. See :ref:`CouplingToWW3`.
+
 ``StandaloneSolverRuns.H``, ``RunERFStandalone.cpp``, ``RunREMORAStandalone.cpp``
    The interface to the two solvers. ``RunERFStandalone.cpp`` is the only file
    that includes ERF's headers, and ``RunREMORAStandalone.cpp`` the only one

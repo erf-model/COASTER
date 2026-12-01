@@ -22,6 +22,13 @@ ERF_DMap (void* erf_handle) noexcept;
 // Persistent coupled-mode shims. Opaque handles keep ERF.H and REMORA.H out of
 // driver container translation units.
 void* CreateERFSolver (const CoasterMBContainer& container);
+// The same from the atmosphere topology alone, for a run with no ocean model
+void* CreateERFSolver (const amrex::RealBox& atm_rb,
+                       int max_level,
+                       const amrex::Vector<int>& n_cell_atm,
+                       int coord,
+                       const amrex::Vector<amrex::IntVect>& ref_ratio,
+                       const amrex::Array<int,AMREX_SPACEDIM>& is_periodic);
 void DestroyERFSolver (void* erf_handle) noexcept;
 void ConfigureERFDriverAtmosToOceanCoupling (void* erf_handle,
                                             bool use_coupling_driver,
@@ -66,6 +73,18 @@ void ERFPackAtmosphericStates (void* erf_handle,
                               const amrex::iMultiFab& index_mf,
                               int max_stencil_size,
                               const amrex::MultiFab* dst_mskr = nullptr);
+// Wave coupling (ERF::EnableDriverWaveCoupling and the rest). ERFEnableWaveCoupling
+// must precede InitERFSolver. Every field is on, or copied from, ERF's level-0 layout.
+void ERFEnableWaveCoupling (void* erf_handle);
+void ERFGetWaveForcingWind (void* erf_handle,
+                           amrex::MultiFab& wind_speed,
+                           amrex::MultiFab& wind_dir);
+void ERFSetWaveFields (void* erf_handle,
+                      const amrex::MultiFab& hs,
+                      const amrex::MultiFab& lwave);
+void ERFGetWaveFields (void* erf_handle,
+                      const amrex::MultiFab** hs,
+                      const amrex::MultiFab** lwave);
 amrex::Real ERFEvolveOneStep (void* erf_handle, amrex::Real time, amrex::Real dt_request);
 void ERFWriteAtFinalTime (void* erf_handle);
 
