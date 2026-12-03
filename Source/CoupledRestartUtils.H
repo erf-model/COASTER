@@ -1,11 +1,11 @@
-#ifndef ERF_REMORA_COUPLED_RESTART_UTILS_H_
-#define ERF_REMORA_COUPLED_RESTART_UTILS_H_
+#ifndef COASTER_COUPLED_RESTART_UTILS_H_
+#define COASTER_COUPLED_RESTART_UTILS_H_
 
 #include <AMReX_REAL.H>
 
 #include <string>
 
-namespace erf_remora::restart
+namespace coaster::restart
 {
 enum class SolverKind {
     ERF,
@@ -26,6 +26,6 @@ CheckpointHeaderMetadata ReadCheckpointHeaderMetadata (const std::string& checkp
                                                       SolverKind solver);
 
 const char* SolverKindName (SolverKind solver) noexcept;
-} // namespace erf_remora::restart
+} // namespace coaster::restart
 
 #endif

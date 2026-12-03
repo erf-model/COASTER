@@ -1,11 +1,11 @@
 if(NOT DEFINED COASTER_EXE)
   message(FATAL_ERROR "COASTER_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_SOURCE_DIR)
-  message(FATAL_ERROR "ERF_REMORA_SOURCE_DIR is required")
+if(NOT DEFINED COASTER_SOURCE_DIR)
+  message(FATAL_ERROR "COASTER_SOURCE_DIR is required")
 endif()
-if(NOT DEFINED ERF_REMORA_INPUT_FILE)
-  message(FATAL_ERROR "ERF_REMORA_INPUT_FILE is required")
+if(NOT DEFINED COASTER_INPUT_FILE)
+  message(FATAL_ERROR "COASTER_INPUT_FILE is required")
 endif()
 if(NOT DEFINED FCOMPARE_EXE)
   message(FATAL_ERROR "FCOMPARE_EXE is required")
@@ -16,59 +16,59 @@ endif()
 if(NOT DEFINED MPIEXEC_NUMPROC_FLAG)
   message(FATAL_ERROR "MPIEXEC_NUMPROC_FLAG is required")
 endif()
-if(NOT DEFINED ERF_REMORA_TEST_FCOMPARE_RTOL)
-  set(ERF_REMORA_TEST_FCOMPARE_RTOL "2.0e-10")
+if(NOT DEFINED COASTER_TEST_FCOMPARE_RTOL)
+  set(COASTER_TEST_FCOMPARE_RTOL "2.0e-10")
 endif()
-if(NOT DEFINED ERF_REMORA_TEST_FCOMPARE_ATOL)
-  set(ERF_REMORA_TEST_FCOMPARE_ATOL "2.0e-10")
+if(NOT DEFINED COASTER_TEST_FCOMPARE_ATOL)
+  set(COASTER_TEST_FCOMPARE_ATOL "2.0e-10")
 endif()
-if(NOT DEFINED ERF_REMORA_ARGS)
-  set(ERF_REMORA_ARGS "")
+if(NOT DEFINED COASTER_ARGS)
+  set(COASTER_ARGS "")
 endif()
-if(NOT DEFINED ERF_REMORA_ERF_COMPARE_SUFFIX)
-  set(ERF_REMORA_ERF_COMPARE_SUFFIX "00002")
+if(NOT DEFINED COASTER_ERF_COMPARE_SUFFIX)
+  set(COASTER_ERF_COMPARE_SUFFIX "00002")
 endif()
-if(NOT DEFINED ERF_REMORA_REMORA_COMPARE_SUFFIX)
-  set(ERF_REMORA_REMORA_COMPARE_SUFFIX "00002")
+if(NOT DEFINED COASTER_REMORA_COMPARE_SUFFIX)
+  set(COASTER_REMORA_COMPARE_SUFFIX "00002")
 endif()
-if(NOT DEFINED ERF_REMORA_EXCHANGE_COMPARE_SUFFIX)
-  set(ERF_REMORA_EXCHANGE_COMPARE_SUFFIX "${ERF_REMORA_REMORA_COMPARE_SUFFIX}")
+if(NOT DEFINED COASTER_EXCHANGE_COMPARE_SUFFIX)
+  set(COASTER_EXCHANGE_COMPARE_SUFFIX "${COASTER_REMORA_COMPARE_SUFFIX}")
 endif()
-if(NOT DEFINED ERF_REMORA_MPI_NPROCS)
-  set(ERF_REMORA_MPI_NPROCS "2")
+if(NOT DEFINED COASTER_MPI_NPROCS)
+  set(COASTER_MPI_NPROCS "2")
 endif()
-if(NOT DEFINED ERF_REMORA_ERF_PLOT_INT)
-  set(ERF_REMORA_ERF_PLOT_INT "1")
+if(NOT DEFINED COASTER_ERF_PLOT_INT)
+  set(COASTER_ERF_PLOT_INT "1")
 endif()
-if(NOT DEFINED ERF_REMORA_REMORA_PLOT_INT)
-  set(ERF_REMORA_REMORA_PLOT_INT "1")
+if(NOT DEFINED COASTER_REMORA_PLOT_INT)
+  set(COASTER_REMORA_PLOT_INT "1")
 endif()
-if(NOT DEFINED ERF_REMORA_EXCHANGE_PLOT_INT)
-  set(ERF_REMORA_EXCHANGE_PLOT_INT "1")
+if(NOT DEFINED COASTER_EXCHANGE_PLOT_INT)
+  set(COASTER_EXCHANGE_PLOT_INT "1")
 endif()
 
 if(NOT EXISTS "${COASTER_EXE}")
   message(FATAL_ERROR "Missing driver executable: ${COASTER_EXE}")
 endif()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing upwelling deck: ${_input_file}")
 endif()
 
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 set(_work_subdir "mpi_upwelling_compare")
-if(DEFINED ERF_REMORA_WORK_SUBDIR AND NOT "${ERF_REMORA_WORK_SUBDIR}" STREQUAL "")
-  set(_work_subdir "${ERF_REMORA_WORK_SUBDIR}")
+if(DEFINED COASTER_WORK_SUBDIR AND NOT "${COASTER_WORK_SUBDIR}" STREQUAL "")
+  set(_work_subdir "${COASTER_WORK_SUBDIR}")
 endif()
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/${_work_subdir}")
 file(REMOVE_RECURSE "${_work_dir}")
 file(MAKE_DIRECTORY "${_work_dir}")
 file(MAKE_DIRECTORY "${_work_dir}/np1")
-set(_rank_tag "np${ERF_REMORA_MPI_NPROCS}")
+set(_rank_tag "np${COASTER_MPI_NPROCS}")
 file(MAKE_DIRECTORY "${_work_dir}/${_rank_tag}")
 
-set(_upwelling_dir "${ERF_REMORA_SOURCE_DIR}/Exec/Upwelling")
+set(_upwelling_dir "${COASTER_SOURCE_DIR}/Exec/Upwelling")
 set(_required_files
   "${_input_name}"
   "inputs_ERF"
@@ -84,21 +84,21 @@ foreach(_fname IN LISTS _required_files)
 endforeach()
 
 set(_common_args
-  "erf.plot_int_1=${ERF_REMORA_ERF_PLOT_INT}"
-  "remora.plot_int=${ERF_REMORA_REMORA_PLOT_INT}"
-  "driver.plot_int_exchange=${ERF_REMORA_EXCHANGE_PLOT_INT}"
+  "erf.plot_int_1=${COASTER_ERF_PLOT_INT}"
+  "remora.plot_int=${COASTER_REMORA_PLOT_INT}"
+  "driver.plot_int_exchange=${COASTER_EXCHANGE_PLOT_INT}"
 )
-foreach(_arg IN LISTS ERF_REMORA_ARGS)
+foreach(_arg IN LISTS COASTER_ARGS)
   if(NOT "${_arg}" STREQUAL "")
     list(APPEND _common_args "${_arg}")
   endif()
 endforeach()
 
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  if(NOT IS_DIRECTORY "${ERF_REMORA_RRTMGP_DIR}")
-    message(FATAL_ERROR "Missing RRTMGP directory: ${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  if(NOT IS_DIRECTORY "${COASTER_RRTMGP_DIR}")
+    message(FATAL_ERROR "Missing RRTMGP directory: ${COASTER_RRTMGP_DIR}")
   endif()
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()
@@ -111,7 +111,7 @@ endif()
 set(_mpi_compare_failed_checks)
 set(_mpi_compare_status_lines)
 
-function(_erf_remora_run_case _nranks _tag)
+function(_coaster_run_case _nranks _tag)
   set(_cmd "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "${_nranks}")
   if(DEFINED MPIEXEC_PREFLAGS AND NOT "${MPIEXEC_PREFLAGS}" STREQUAL "")
     separate_arguments(_mpiexec_preflags UNIX_COMMAND "${MPIEXEC_PREFLAGS}")
@@ -143,7 +143,7 @@ function(_erf_remora_run_case _nranks _tag)
   endif()
 endfunction()
 
-function(_erf_remora_compare_output _label _relative_path)
+function(_coaster_compare_output _label _relative_path)
   set(_lhs "${_work_dir}/np1/${_relative_path}")
   set(_rhs "${_work_dir}/${_rank_tag}/${_relative_path}")
   message(STATUS "Comparing ${_label}: ${_lhs} vs ${_rhs}")
@@ -151,8 +151,8 @@ function(_erf_remora_compare_output _label _relative_path)
     execute_process(
       COMMAND ${_fcompare_cmd}
               -a
-              -r "${ERF_REMORA_TEST_FCOMPARE_RTOL}"
-              --abs_tol "${ERF_REMORA_TEST_FCOMPARE_ATOL}"
+              -r "${COASTER_TEST_FCOMPARE_RTOL}"
+              --abs_tol "${COASTER_TEST_FCOMPARE_ATOL}"
               "${_lhs}"
               "${_rhs}"
       WORKING_DIRECTORY "${_work_dir}"
@@ -180,18 +180,18 @@ function(_erf_remora_compare_output _label _relative_path)
   endif()
 endfunction()
 
-_erf_remora_run_case("1" "np1")
-_erf_remora_run_case("${ERF_REMORA_MPI_NPROCS}" "${_rank_tag}")
+_coaster_run_case("1" "np1")
+_coaster_run_case("${COASTER_MPI_NPROCS}" "${_rank_tag}")
 
 foreach(_pair
-    "REMORA compare|remoraplt${ERF_REMORA_REMORA_COMPARE_SUFFIX}"
-    "ERF compare|erfplt${ERF_REMORA_ERF_COMPARE_SUFFIX}"
-    "REMORA packed fields compare|exchange_a2o${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}"
-    "ERF packed fields compare|exchange_o2a${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}")
+    "REMORA compare|remoraplt${COASTER_REMORA_COMPARE_SUFFIX}"
+    "ERF compare|erfplt${COASTER_ERF_COMPARE_SUFFIX}"
+    "REMORA packed fields compare|exchange_a2o${COASTER_EXCHANGE_COMPARE_SUFFIX}"
+    "ERF packed fields compare|exchange_o2a${COASTER_EXCHANGE_COMPARE_SUFFIX}")
   string(REPLACE "|" ";" _pair_fields "${_pair}")
   list(GET _pair_fields 0 _label)
   list(GET _pair_fields 1 _relative_path)
-  _erf_remora_compare_output("${_label}" "${_relative_path}")
+  _coaster_compare_output("${_label}" "${_relative_path}")
 endforeach()
 
 if(_mpi_compare_status_lines)
@@ -209,8 +209,8 @@ endif()
 # of them for the length of the run; at the current matrix size that is enough
 # accumulated output to exhaust a GitHub-hosted runner's disk mid-suite. Every
 # failure path above exits through FATAL_ERROR, so a failing test still leaves
-# its outputs behind for inspection. Set ERF_REMORA_TEST_KEEP_WORK_DIR=1 in the
+# its outputs behind for inspection. Set COASTER_TEST_KEEP_WORK_DIR=1 in the
 # environment to keep them for a passing test too.
-if(NOT "$ENV{ERF_REMORA_TEST_KEEP_WORK_DIR}")
+if(NOT "$ENV{COASTER_TEST_KEEP_WORK_DIR}")
   file(REMOVE_RECURSE "${_work_dir}")
 endif()

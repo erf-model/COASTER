@@ -9,7 +9,7 @@
 
 #include <string>
 
-namespace erf_remora
+namespace coaster
 {
 // What the coupler does when the wave model's land points (Hs < 0) and ERF's land
 // mask disagree: stop the run, report it and go on, or not look.
@@ -81,6 +81,6 @@ private:
     int m_other_root = 0;
     bool m_is_root = false;
 };
-} // namespace erf_remora
+} // namespace coaster
 
 #endif

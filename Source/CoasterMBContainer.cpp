@@ -24,7 +24,7 @@
 #include <string>
 #include <type_traits>
 
-namespace erf_remora
+namespace coaster
 {
 namespace {
 
@@ -4740,4 +4740,4 @@ CoasterMBContainer::AdvanceBlocksWithCallbacks (const MutableStateFn& pack_surfa
     ERFWriteAtFinalTime(m_erf);
 
 }
-} // namespace erf_remora
+} // namespace coaster

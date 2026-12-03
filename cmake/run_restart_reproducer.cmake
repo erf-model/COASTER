@@ -1,74 +1,74 @@
 if(NOT DEFINED COASTER_EXE)
   message(FATAL_ERROR "COASTER_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_SOURCE_DIR)
-  message(FATAL_ERROR "ERF_REMORA_SOURCE_DIR is required")
+if(NOT DEFINED COASTER_SOURCE_DIR)
+  message(FATAL_ERROR "COASTER_SOURCE_DIR is required")
 endif()
-if(NOT DEFINED ERF_REMORA_INPUT_FILE)
-  message(FATAL_ERROR "ERF_REMORA_INPUT_FILE is required")
+if(NOT DEFINED COASTER_INPUT_FILE)
+  message(FATAL_ERROR "COASTER_INPUT_FILE is required")
 endif()
 if(NOT DEFINED FCOMPARE_EXE)
   message(FATAL_ERROR "FCOMPARE_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_TEST_FCOMPARE_RTOL)
-  set(ERF_REMORA_TEST_FCOMPARE_RTOL "2.0e-10")
+if(NOT DEFINED COASTER_TEST_FCOMPARE_RTOL)
+  set(COASTER_TEST_FCOMPARE_RTOL "2.0e-10")
 endif()
-if(NOT DEFINED ERF_REMORA_TEST_FCOMPARE_ATOL)
-  set(ERF_REMORA_TEST_FCOMPARE_ATOL "2.0e-10")
+if(NOT DEFINED COASTER_TEST_FCOMPARE_ATOL)
+  set(COASTER_TEST_FCOMPARE_ATOL "2.0e-10")
 endif()
-if(NOT DEFINED ERF_REMORA_ARGS)
-  set(ERF_REMORA_ARGS "")
+if(NOT DEFINED COASTER_ARGS)
+  set(COASTER_ARGS "")
 endif()
-if(NOT DEFINED ERF_REMORA_ERF_RESTART_SUFFIX)
-  set(ERF_REMORA_ERF_RESTART_SUFFIX "00001")
+if(NOT DEFINED COASTER_ERF_RESTART_SUFFIX)
+  set(COASTER_ERF_RESTART_SUFFIX "00001")
 endif()
-if(NOT DEFINED ERF_REMORA_REMORA_RESTART_SUFFIX)
-  set(ERF_REMORA_REMORA_RESTART_SUFFIX "00001")
+if(NOT DEFINED COASTER_REMORA_RESTART_SUFFIX)
+  set(COASTER_REMORA_RESTART_SUFFIX "00001")
 endif()
-if(NOT DEFINED ERF_REMORA_ERF_COMPARE_SUFFIX)
-  set(ERF_REMORA_ERF_COMPARE_SUFFIX "00002")
+if(NOT DEFINED COASTER_ERF_COMPARE_SUFFIX)
+  set(COASTER_ERF_COMPARE_SUFFIX "00002")
 endif()
-if(NOT DEFINED ERF_REMORA_REMORA_COMPARE_SUFFIX)
-  set(ERF_REMORA_REMORA_COMPARE_SUFFIX "00002")
+if(NOT DEFINED COASTER_REMORA_COMPARE_SUFFIX)
+  set(COASTER_REMORA_COMPARE_SUFFIX "00002")
 endif()
-if(NOT DEFINED ERF_REMORA_EXCHANGE_COMPARE_SUFFIX)
-  set(ERF_REMORA_EXCHANGE_COMPARE_SUFFIX "${ERF_REMORA_REMORA_COMPARE_SUFFIX}")
+if(NOT DEFINED COASTER_EXCHANGE_COMPARE_SUFFIX)
+  set(COASTER_EXCHANGE_COMPARE_SUFFIX "${COASTER_REMORA_COMPARE_SUFFIX}")
 endif()
-if(NOT DEFINED ERF_REMORA_ERF_PLOT_INT)
-  set(ERF_REMORA_ERF_PLOT_INT "1")
+if(NOT DEFINED COASTER_ERF_PLOT_INT)
+  set(COASTER_ERF_PLOT_INT "1")
 endif()
-if(NOT DEFINED ERF_REMORA_ERF_CHECK_INT)
-  set(ERF_REMORA_ERF_CHECK_INT "1")
+if(NOT DEFINED COASTER_ERF_CHECK_INT)
+  set(COASTER_ERF_CHECK_INT "1")
 endif()
-if(NOT DEFINED ERF_REMORA_REMORA_PLOT_INT)
-  set(ERF_REMORA_REMORA_PLOT_INT "1")
+if(NOT DEFINED COASTER_REMORA_PLOT_INT)
+  set(COASTER_REMORA_PLOT_INT "1")
 endif()
-if(NOT DEFINED ERF_REMORA_REMORA_CHECK_INT)
-  set(ERF_REMORA_REMORA_CHECK_INT "1")
+if(NOT DEFINED COASTER_REMORA_CHECK_INT)
+  set(COASTER_REMORA_CHECK_INT "1")
 endif()
-if(NOT DEFINED ERF_REMORA_EXCHANGE_PLOT_INT)
-  set(ERF_REMORA_EXCHANGE_PLOT_INT "1")
+if(NOT DEFINED COASTER_EXCHANGE_PLOT_INT)
+  set(COASTER_EXCHANGE_PLOT_INT "1")
 endif()
 
 if(NOT EXISTS "${COASTER_EXE}")
   message(FATAL_ERROR "Missing driver executable: ${COASTER_EXE}")
 endif()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing restart deck: ${_input_file}")
 endif()
 
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 set(_work_subdir "restart_reproducer")
-if(DEFINED ERF_REMORA_WORK_SUBDIR AND NOT "${ERF_REMORA_WORK_SUBDIR}" STREQUAL "")
-  set(_work_subdir "${ERF_REMORA_WORK_SUBDIR}")
+if(DEFINED COASTER_WORK_SUBDIR AND NOT "${COASTER_WORK_SUBDIR}" STREQUAL "")
+  set(_work_subdir "${COASTER_WORK_SUBDIR}")
 endif()
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/${_work_subdir}")
 file(REMOVE_RECURSE "${_work_dir}")
 file(MAKE_DIRECTORY "${_work_dir}")
 
-set(_upwelling_dir "${ERF_REMORA_SOURCE_DIR}/Exec/Upwelling")
+set(_upwelling_dir "${COASTER_SOURCE_DIR}/Exec/Upwelling")
 set(_required_files
   "${_input_name}"
   "inputs_ERF"
@@ -84,23 +84,23 @@ foreach(_fname IN LISTS _required_files)
 endforeach()
 
 set(_common_args
-  "erf.plot_int_1=${ERF_REMORA_ERF_PLOT_INT}"
-  "erf.check_int=${ERF_REMORA_ERF_CHECK_INT}"
-  "remora.plot_int=${ERF_REMORA_REMORA_PLOT_INT}"
-  "remora.check_int=${ERF_REMORA_REMORA_CHECK_INT}"
-  "driver.plot_int_exchange=${ERF_REMORA_EXCHANGE_PLOT_INT}"
+  "erf.plot_int_1=${COASTER_ERF_PLOT_INT}"
+  "erf.check_int=${COASTER_ERF_CHECK_INT}"
+  "remora.plot_int=${COASTER_REMORA_PLOT_INT}"
+  "remora.check_int=${COASTER_REMORA_CHECK_INT}"
+  "driver.plot_int_exchange=${COASTER_EXCHANGE_PLOT_INT}"
 )
-foreach(_arg IN LISTS ERF_REMORA_ARGS)
+foreach(_arg IN LISTS COASTER_ARGS)
   if(NOT "${_arg}" STREQUAL "")
     list(APPEND _common_args "${_arg}")
   endif()
 endforeach()
 
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  if(NOT IS_DIRECTORY "${ERF_REMORA_RRTMGP_DIR}")
-    message(FATAL_ERROR "Missing RRTMGP directory: ${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  if(NOT IS_DIRECTORY "${COASTER_RRTMGP_DIR}")
+    message(FATAL_ERROR "Missing RRTMGP directory: ${COASTER_RRTMGP_DIR}")
   endif()
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()
@@ -139,8 +139,8 @@ if(NOT _cold_result EQUAL 0)
 endif()
 
 set(_restart_args
-  "erf.restart=cold_erfchk${ERF_REMORA_ERF_RESTART_SUFFIX}"
-  "remora.restart=cold_remorachk${ERF_REMORA_REMORA_RESTART_SUFFIX}"
+  "erf.restart=cold_erfchk${COASTER_ERF_RESTART_SUFFIX}"
+  "remora.restart=cold_remorachk${COASTER_REMORA_RESTART_SUFFIX}"
   "erf.plot_file_1=restart_erfplt"
   "erf.check_file=restart_erfchk"
   "remora.plot_file=restart_remoraplt"
@@ -166,17 +166,17 @@ if(NOT _restart_result EQUAL 0)
     "${_restart_log_tail}")
 endif()
 
-set(_erf_remora_failed_compares)
-set(_erf_remora_compare_status_lines)
+set(_coaster_failed_compares)
+set(_coaster_compare_status_lines)
 
-function(_erf_remora_compare_output _label _lhs _rhs)
+function(_coaster_compare_output _label _lhs _rhs)
   message(STATUS "Comparing ${_label}: ${_lhs} vs ${_rhs}")
   if(EXISTS "${_lhs}" AND EXISTS "${_rhs}")
     execute_process(
       COMMAND ${_fcompare_cmd}
               -a
-              -r "${ERF_REMORA_TEST_FCOMPARE_RTOL}"
-              --abs_tol "${ERF_REMORA_TEST_FCOMPARE_ATOL}"
+              -r "${COASTER_TEST_FCOMPARE_RTOL}"
+              --abs_tol "${COASTER_TEST_FCOMPARE_ATOL}"
               "${_lhs}"
               "${_rhs}"
       WORKING_DIRECTORY "${_work_dir}"
@@ -185,50 +185,50 @@ function(_erf_remora_compare_output _label _lhs _rhs)
     if(NOT _compare_result EQUAL 0)
       set(_failure
         "Restart compare failed for ${_label}: ${_lhs} vs ${_rhs} with exit code ${_compare_result}")
-      set(_erf_remora_failed_compares "${_erf_remora_failed_compares}" "${_failure}" PARENT_SCOPE)
-      set(_erf_remora_compare_status_lines
-        "${_erf_remora_compare_status_lines}"
+      set(_coaster_failed_compares "${_coaster_failed_compares}" "${_failure}" PARENT_SCOPE)
+      set(_coaster_compare_status_lines
+        "${_coaster_compare_status_lines}"
         "  - ${_label}: FAILS"
         PARENT_SCOPE)
     else()
-      set(_erf_remora_compare_status_lines
-        "${_erf_remora_compare_status_lines}"
+      set(_coaster_compare_status_lines
+        "${_coaster_compare_status_lines}"
         "  - ${_label}: AGREES"
         PARENT_SCOPE)
     endif()
   elseif(EXISTS "${_lhs}" OR EXISTS "${_rhs}")
     set(_failure "Restart compare output mismatch for ${_label}: ${_lhs} vs ${_rhs}")
-    set(_erf_remora_failed_compares "${_erf_remora_failed_compares}" "${_failure}" PARENT_SCOPE)
-    set(_erf_remora_compare_status_lines
-      "${_erf_remora_compare_status_lines}"
+    set(_coaster_failed_compares "${_coaster_failed_compares}" "${_failure}" PARENT_SCOPE)
+    set(_coaster_compare_status_lines
+      "${_coaster_compare_status_lines}"
       "  - ${_label}: FAILS"
       PARENT_SCOPE)
   else()
-    set(_erf_remora_compare_status_lines
-      "${_erf_remora_compare_status_lines}"
+    set(_coaster_compare_status_lines
+      "${_coaster_compare_status_lines}"
       "  - ${_label}: SKIPPED (BOTH OUTPUTS ABSENT)"
       PARENT_SCOPE)
   endif()
 endfunction()
 
 foreach(_pair
-    "REMORA compare|cold_remoraplt${ERF_REMORA_REMORA_COMPARE_SUFFIX}|restart_remoraplt${ERF_REMORA_REMORA_COMPARE_SUFFIX}"
-    "ERF compare|cold_erfplt${ERF_REMORA_ERF_COMPARE_SUFFIX}|restart_erfplt${ERF_REMORA_ERF_COMPARE_SUFFIX}"
-    "REMORA packed fields compare|cold_exchange_a2o${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}|restart_exchange_a2o${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}"
-    "ERF packed fields compare|cold_exchange_o2a${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}|restart_exchange_o2a${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}")
+    "REMORA compare|cold_remoraplt${COASTER_REMORA_COMPARE_SUFFIX}|restart_remoraplt${COASTER_REMORA_COMPARE_SUFFIX}"
+    "ERF compare|cold_erfplt${COASTER_ERF_COMPARE_SUFFIX}|restart_erfplt${COASTER_ERF_COMPARE_SUFFIX}"
+    "REMORA packed fields compare|cold_exchange_a2o${COASTER_EXCHANGE_COMPARE_SUFFIX}|restart_exchange_a2o${COASTER_EXCHANGE_COMPARE_SUFFIX}"
+    "ERF packed fields compare|cold_exchange_o2a${COASTER_EXCHANGE_COMPARE_SUFFIX}|restart_exchange_o2a${COASTER_EXCHANGE_COMPARE_SUFFIX}")
   string(REPLACE "|" ";" _pair_fields "${_pair}")
   list(GET _pair_fields 0 _label)
   list(GET _pair_fields 1 _lhs_rel)
   list(GET _pair_fields 2 _rhs_rel)
-  _erf_remora_compare_output("${_label}" "${_work_dir}/${_lhs_rel}" "${_work_dir}/${_rhs_rel}")
+  _coaster_compare_output("${_label}" "${_work_dir}/${_lhs_rel}" "${_work_dir}/${_rhs_rel}")
 endforeach()
 
-if(_erf_remora_compare_status_lines)
-  string(JOIN "\n" _status_summary ${_erf_remora_compare_status_lines})
+if(_coaster_compare_status_lines)
+  string(JOIN "\n" _status_summary ${_coaster_compare_status_lines})
   message(STATUS "===== RESTART COMPARE SUMMARY =====\n${_status_summary}")
 endif()
 
-if(_erf_remora_failed_compares)
-  string(JOIN "\n" _failure_summary ${_erf_remora_failed_compares})
+if(_coaster_failed_compares)
+  string(JOIN "\n" _failure_summary ${_coaster_failed_compares})
   message(FATAL_ERROR "${_failure_summary}")
 endif()

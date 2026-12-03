@@ -15,20 +15,20 @@
 # f1 and f2. Each lane of the averaged run's first exchange plotfile must equal
 # its reference at zero tolerance.
 #
-# What the check can distinguish depends on the build. Without RRTMGP,
-# radiation is off and SWrad, LWrad, Qair and cloud are constant over the
-# first two steps of this deck, so for those lanes f1 = f2 and a wrong weight
-# would go unnoticed. With RRTMGP (ERF_REMORA_RRTMGP_DIR set) SWrad and LWrad
-# vary as well.
+# What the check can distinguish depends on the configuration. Without
+# COASTER_RRTMGP_DIR, radiation is off and SWrad, LWrad, Qair and cloud are
+# constant over the first two steps of this deck, so for those lanes f1 = f2
+# and a wrong weight would go unnoticed. With COASTER_RRTMGP_DIR set, SWrad
+# and LWrad vary as well.
 
 if(NOT DEFINED COASTER_EXE)
   message(FATAL_ERROR "COASTER_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_SOURCE_DIR)
-  message(FATAL_ERROR "ERF_REMORA_SOURCE_DIR is required")
+if(NOT DEFINED COASTER_SOURCE_DIR)
+  message(FATAL_ERROR "COASTER_SOURCE_DIR is required")
 endif()
-if(NOT DEFINED ERF_REMORA_INPUT_FILE)
-  message(FATAL_ERROR "ERF_REMORA_INPUT_FILE is required")
+if(NOT DEFINED COASTER_INPUT_FILE)
+  message(FATAL_ERROR "COASTER_INPUT_FILE is required")
 endif()
 if(NOT DEFINED FCOMPARE_EXE)
   message(FATAL_ERROR "FCOMPARE_EXE is required")
@@ -37,11 +37,11 @@ if(NOT EXISTS "${COASTER_EXE}")
   message(FATAL_ERROR "Missing driver executable: ${COASTER_EXE}")
 endif()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing cold-start averaging deck: ${_input_file}")
 endif()
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 get_filename_component(_deck_dir "${_input_file}" DIRECTORY)
 
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/cold_start_average")
@@ -73,8 +73,8 @@ set(_common_args
   "remora.ndtfast=1"
   "driver.plot_int_exchange=1"
 )
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()

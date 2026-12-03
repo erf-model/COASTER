@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
-using erf_remora::CoupledCadence;
+using coaster::CoupledCadence;
 void require (bool condition) { if (!condition) std::abort(); }
 template<class F> void rejects (F f) {
     try { f(); } catch (const std::invalid_argument&) { return; }

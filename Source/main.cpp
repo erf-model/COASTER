@@ -13,11 +13,6 @@
 #include <AMReX_Print.H>
 #include <AMReX_RealBox.H>
 
-#ifdef ERF_USE_KOKKOS
-#include <Kokkos_Core.hpp>
-#include "ERF_Kokkos.H"
-#endif
-
 #ifdef ERF_USE_NETCDF
 #include <netcdf.h>
 #endif
@@ -112,13 +107,13 @@ RequireIntegralTick (const char* label, amrex::Real time, amrex::Real dt)
 }
 
 void
-RequireCheckpointSelfConsistency (const erf_remora::restart::CheckpointHeaderMetadata& meta,
+RequireCheckpointSelfConsistency (const coaster::restart::CheckpointHeaderMetadata& meta,
                                   amrex::Real time_offset = amrex::Real(0.0))
 {
     const amrex::Real reconstructed_time =
         time_offset + static_cast<amrex::Real>(meta.step) * meta.dt;
     if (!NearlyEqual(reconstructed_time, meta.time)) {
-        amrex::Abort(std::string("Restart header for ") + erf_remora::restart::SolverKindName(meta.solver) +
+        amrex::Abort(std::string("Restart header for ") + coaster::restart::SolverKindName(meta.solver) +
                      " is internally inconsistent:"
                      " istep[0]=" + std::to_string(meta.step) +
                      " dt[0]=" + std::to_string(meta.dt) +
@@ -127,8 +122,8 @@ RequireCheckpointSelfConsistency (const erf_remora::restart::CheckpointHeaderMet
 }
 
 RestartState
-BuildRestartState (const erf_remora::restart::CheckpointHeaderMetadata& erf_meta,
-                   const erf_remora::restart::CheckpointHeaderMetadata& rem_meta,
+BuildRestartState (const coaster::restart::CheckpointHeaderMetadata& erf_meta,
+                   const coaster::restart::CheckpointHeaderMetadata& rem_meta,
                    amrex::Real erf_dt,
                    amrex::Real ocean_macro_dt,
                    amrex::Real ocean_time_offset,
@@ -149,7 +144,7 @@ BuildRestartState (const erf_remora::restart::CheckpointHeaderMetadata& erf_meta
     const long long restored_ocean_tick =
         RequireIntegralTick("REMORA", rem_elapsed_time, ocean_macro_dt);
 
-    erf_remora::CoupledCadence::integral_steps(
+    coaster::CoupledCadence::integral_steps(
         erf_meta.time, exchange_interval, "Coupled restart exchange boundary");
 
     WarnIfDtChanged("ERF", erf_meta.dt, erf_dt);
@@ -175,12 +170,6 @@ FinalizeCoaster ()
 #ifdef COASTER_USE_WW3
     // WW3 waits at a barrier on MPI_COMM_WORLD before it finalizes (ww3_shel.F90)
     MPI_Barrier(MPI_COMM_WORLD);
-#endif
-
-#ifdef ERF_USE_KOKKOS
-    if (Kokkos::is_initialized()) {
-        Kokkos::finalize();
-    }
 #endif
 
     amrex::Finalize();
@@ -220,14 +209,6 @@ main (int argc, char* argv[])
     if (!strchr(argv[1], '=')) {
       inputs_name = argv[1];
     }
-
-#ifdef ERF_USE_KOKKOS
-    // Initialize kokkos
-    if (!Kokkos::is_initialized()) {
-        Kokkos::initialize(Kokkos::InitializationSettings()
-                           .set_device_id(amrex::Gpu::Device::deviceId()));
-    }
-#endif
 
     try {
         amrex::ParmParse pp_amr("amr");
@@ -310,7 +291,7 @@ main (int argc, char* argv[])
         if (ocean_model == "none") {
             int wave_driver_verbose = 0;
             pp_driver.query("v", wave_driver_verbose);
-            erf_remora::RunAtmosphereWaves(wave_driver_verbose);
+            coaster::RunAtmosphereWaves(wave_driver_verbose);
             return FinalizeCoaster();
         }
 #endif
@@ -337,7 +318,7 @@ main (int argc, char* argv[])
 
         amrex::Real exchange_interval = ocean_macro_dt;
         pp_driver.query("exchange_interval", exchange_interval);
-        const auto cadence = erf_remora::CoupledCadence::make(
+        const auto cadence = coaster::CoupledCadence::make(
             erf_dt, ocean_macro_dt, exchange_interval);
 
         amrex::Real stop_time = -1.0;
@@ -381,11 +362,11 @@ main (int argc, char* argv[])
         RestartState restart_state;
         if (has_erf_restart) {
             const auto erf_meta =
-                erf_remora::restart::ReadCheckpointHeaderMetadata(
-                    erf_restart_path, erf_remora::restart::SolverKind::ERF);
+                coaster::restart::ReadCheckpointHeaderMetadata(
+                    erf_restart_path, coaster::restart::SolverKind::ERF);
             const auto rem_meta =
-                erf_remora::restart::ReadCheckpointHeaderMetadata(
-                    remora_restart_path, erf_remora::restart::SolverKind::REMORA);
+                coaster::restart::ReadCheckpointHeaderMetadata(
+                    remora_restart_path, coaster::restart::SolverKind::REMORA);
             restart_state = BuildRestartState(erf_meta, rem_meta, erf_dt,
                                               ocean_macro_dt, ocean_time_offset, exchange_interval);
         }
@@ -481,11 +462,11 @@ main (int argc, char* argv[])
         }
         amrex::Print() << "\n";
 
-        erf_remora::coupling::AtmosToOceanContract atm2ocn_contract = erf_remora::coupling::AtmosToOceanContract::StatePassing;
+        coaster::coupling::AtmosToOceanContract atm2ocn_contract = coaster::coupling::AtmosToOceanContract::StatePassing;
         if (atm2ocn_mode == "state") {
-            atm2ocn_contract = erf_remora::coupling::AtmosToOceanContract::StatePassing;
+            atm2ocn_contract = coaster::coupling::AtmosToOceanContract::StatePassing;
         } else if (atm2ocn_mode == "flux") {
-            atm2ocn_contract = erf_remora::coupling::AtmosToOceanContract::FluxPassing;
+            atm2ocn_contract = coaster::coupling::AtmosToOceanContract::FluxPassing;
         } else {
             amrex::Abort("Unknown driver.atm2ocn_mode. Valid values: state, flux.");
         }
@@ -526,7 +507,7 @@ main (int argc, char* argv[])
             }
         }
 
-        const erf_remora::ERFTopology atm_topology = erf_remora::ReadERFTopology();
+        const coaster::ERFTopology atm_topology = coaster::ReadERFTopology();
         const amrex::Vector<amrex::Real>& atm_lo = atm_topology.lo;
         const amrex::Vector<amrex::Real>& atm_hi = atm_topology.hi;
         const amrex::Vector<int>& n_cell_atm = atm_topology.n_cell;
@@ -596,7 +577,7 @@ main (int argc, char* argv[])
                 << "main.cpp is handing control to the coupled driver container.\n"
                 << "========================================================\n";
         }
-        erf_remora::CoasterMBContainer container(
+        coaster::CoasterMBContainer container(
             atm_rb, n_cell_atm, ocn_rb, n_cell_ocn,
             max_level, coord, ref_ratio, is_periodic,
             erf_dt, ocean_macro_dt,

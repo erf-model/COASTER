@@ -11,41 +11,41 @@
 # guards are all there is.
 #
 # Optional MPI: pass MPIEXEC_EXECUTABLE, MPIEXEC_NUMPROC_FLAG and
-# ERF_REMORA_MPI_NPROCS to run every case under mpiexec.
+# COASTER_MPI_NPROCS to run every case under mpiexec.
 
 if(NOT DEFINED COASTER_EXE)
   message(FATAL_ERROR "COASTER_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_SOURCE_DIR)
-  message(FATAL_ERROR "ERF_REMORA_SOURCE_DIR is required")
+if(NOT DEFINED COASTER_SOURCE_DIR)
+  message(FATAL_ERROR "COASTER_SOURCE_DIR is required")
 endif()
-if(NOT DEFINED ERF_REMORA_INPUT_FILE)
-  message(FATAL_ERROR "ERF_REMORA_INPUT_FILE is required")
+if(NOT DEFINED COASTER_INPUT_FILE)
+  message(FATAL_ERROR "COASTER_INPUT_FILE is required")
 endif()
 if(NOT EXISTS "${COASTER_EXE}")
   message(FATAL_ERROR "Missing driver executable: ${COASTER_EXE}")
 endif()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing non-finite guard deck: ${_input_file}")
 endif()
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 get_filename_component(_deck_dir "${_input_file}" DIRECTORY)
 
 # The serial run is tagged "serial", not "np1", so that it never shares a work
 # directory with an MPI run at one rank.
 set(_launcher "")
 set(_rank_tag "serial")
-if(DEFINED ERF_REMORA_MPI_NPROCS AND NOT "${ERF_REMORA_MPI_NPROCS}" STREQUAL "")
+if(DEFINED COASTER_MPI_NPROCS AND NOT "${COASTER_MPI_NPROCS}" STREQUAL "")
   if(NOT DEFINED MPIEXEC_EXECUTABLE OR NOT DEFINED MPIEXEC_NUMPROC_FLAG)
-    message(FATAL_ERROR "ERF_REMORA_MPI_NPROCS needs MPIEXEC_EXECUTABLE and MPIEXEC_NUMPROC_FLAG")
+    message(FATAL_ERROR "COASTER_MPI_NPROCS needs MPIEXEC_EXECUTABLE and MPIEXEC_NUMPROC_FLAG")
   endif()
-  set(_launcher "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "${ERF_REMORA_MPI_NPROCS}")
+  set(_launcher "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "${COASTER_MPI_NPROCS}")
   if(DEFINED MPIEXEC_PREFLAGS AND NOT "${MPIEXEC_PREFLAGS}" STREQUAL "")
     list(APPEND _launcher ${MPIEXEC_PREFLAGS})
   endif()
-  set(_rank_tag "np${ERF_REMORA_MPI_NPROCS}")
+  set(_rank_tag "np${COASTER_MPI_NPROCS}")
 endif()
 
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/nonfinite_guards_${_rank_tag}")
@@ -71,8 +71,8 @@ set(_common_args
   "remora.fixed_dt=1"
   "remora.ndtfast=1"
 )
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()

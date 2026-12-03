@@ -17,7 +17,7 @@
 #include <functional>
 #include <memory>
 
-namespace erf_remora
+namespace coaster
 {
 // Point structure for 2D curvilinear and Cartesian cell geometry
 struct Point2D {
@@ -447,6 +447,6 @@ private:
     void* m_erf = nullptr;
     void* m_remora = nullptr;
 };
-} // namespace erf_remora
+} // namespace coaster
 
 #endif

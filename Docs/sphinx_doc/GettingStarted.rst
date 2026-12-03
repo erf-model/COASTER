@@ -23,8 +23,8 @@ ERF, REMORA and AMReX are git submodules under ``Submodules/``. The
 ``--recursive`` clone fetches them; in an existing clone, run
 ``git submodule update --init --recursive``.
 
-The default build uses MPI and enables ERF's RRTMGP radiation and NetCDF
-support. See :ref:`Building` for the options, the MPI + OpenMP build, and HPC
+The default build uses MPI and enables NetCDF support, which also brings in
+ERF's RRTMGP radiation. See :ref:`Building` for the options, the MPI + OpenMP build, and HPC
 systems.
 
 Running a case

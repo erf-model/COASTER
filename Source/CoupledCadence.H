@@ -1,12 +1,12 @@
-#ifndef ERF_REMORA_COUPLED_CADENCE_H_
-#define ERF_REMORA_COUPLED_CADENCE_H_
+#ifndef COASTER_COUPLED_CADENCE_H_
+#define COASTER_COUPLED_CADENCE_H_
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-namespace erf_remora {
+namespace coaster {
 // Integer clocks avoid accumulated drift. Independent of AMReX so invalid
 // schedules can be tested without initializing MPI, devices, or either solver.
 struct CoupledCadence {
@@ -48,5 +48,5 @@ struct CoupledCadence {
             throw std::invalid_argument("Coupled ocean-step target must end on a driver.exchange_interval boundary");
     }
 };
-} // namespace erf_remora
+} // namespace coaster
 #endif

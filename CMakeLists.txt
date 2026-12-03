@@ -8,35 +8,35 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(ERF_REMORA_ENABLE_MPI "Enable MPI across AMReX/ERF/REMORA" ON)
-option(ERF_REMORA_ENABLE_OPENMP "Enable OpenMP across AMReX/ERF/REMORA" OFF)
-option(ERF_REMORA_ENABLE_TESTS "Enable top-level tests" OFF)
+option(COASTER_ENABLE_MPI "Enable MPI across AMReX/ERF/REMORA" ON)
+option(COASTER_ENABLE_OPENMP "Enable OpenMP across AMReX/ERF/REMORA" OFF)
+option(COASTER_ENABLE_TESTS "Enable top-level tests" OFF)
 option(COASTER_ENABLE_WW3
        "Couple ERF to WaveWatch III: COASTER then runs as one program of an MPMD pair with WW3"
        OFF)
-if(COASTER_ENABLE_WW3 AND NOT ERF_REMORA_ENABLE_MPI)
-  message(FATAL_ERROR "COASTER_ENABLE_WW3 needs ERF_REMORA_ENABLE_MPI: WW3 is a separate MPI program")
+if(COASTER_ENABLE_WW3 AND NOT COASTER_ENABLE_MPI)
+  message(FATAL_ERROR "COASTER_ENABLE_WW3 needs COASTER_ENABLE_MPI: WW3 is a separate MPI program")
 endif()
-set(ERF_REMORA_GPU_BACKEND NONE CACHE STRING "GPU backend for AMReX, ERF, REMORA and the driver")
-set_property(CACHE ERF_REMORA_GPU_BACKEND PROPERTY STRINGS NONE CUDA)
-if(ERF_REMORA_GPU_BACKEND STREQUAL "CUDA")
+set(COASTER_GPU_BACKEND NONE CACHE STRING "GPU backend for AMReX, ERF, REMORA and the driver")
+set_property(CACHE COASTER_GPU_BACKEND PROPERTY STRINGS NONE CUDA)
+if(COASTER_GPU_BACKEND STREQUAL "CUDA")
   enable_language(CUDA)
-elseif(NOT ERF_REMORA_GPU_BACKEND STREQUAL "NONE")
-  message(FATAL_ERROR "ERF_REMORA_GPU_BACKEND=${ERF_REMORA_GPU_BACKEND}: only NONE and CUDA are wired up")
+elseif(NOT COASTER_GPU_BACKEND STREQUAL "NONE")
+  message(FATAL_ERROR "COASTER_GPU_BACKEND=${COASTER_GPU_BACKEND}: only NONE and CUDA are wired up")
 endif()
-set(_erf_remora_enable_fcompare_default OFF)
-if(ERF_REMORA_ENABLE_TESTS)
-  set(_erf_remora_enable_fcompare_default ON)
+set(_coaster_enable_fcompare_default OFF)
+if(COASTER_ENABLE_TESTS)
+  set(_coaster_enable_fcompare_default ON)
 endif()
-option(ERF_REMORA_ENABLE_FCOMPARE
+option(COASTER_ENABLE_FCOMPARE
        "Enable fcompare build for top-level regression tests"
-       ${_erf_remora_enable_fcompare_default})
-set(ERF_REMORA_TEST_FCOMPARE_RTOL "2.0e-10" CACHE STRING
+       ${_coaster_enable_fcompare_default})
+set(COASTER_TEST_FCOMPARE_RTOL "2.0e-10" CACHE STRING
     "Relative tolerance for top-level ERF fcompare-based regression checks")
-set(ERF_REMORA_TEST_FCOMPARE_ATOL "2.0e-10" CACHE STRING
+set(COASTER_TEST_FCOMPARE_ATOL "2.0e-10" CACHE STRING
     "Absolute tolerance for top-level ERF fcompare-based regression checks")
-set(ERF_REMORA_RRTMGP_DIR "" CACHE PATH
-    "Path to RRTMGP data directory for top-level restart regression tests")
+set(COASTER_RRTMGP_DIR "" CACHE PATH
+    "RRTMGP coefficient data directory for the regression tests; empty runs them with radiation off")
 # Rank counts swept by the upwelling parallel tests. Each entry multiplies the
 # suite by two tests per case/mode/variant, and each test writes a full plotfile
 # set, so this is the main lever on both CI wall clock and CI disk. A
@@ -44,18 +44,13 @@ set(ERF_REMORA_RRTMGP_DIR "" CACHE PATH
 # and is the concurrency hazard b9c1ce8 describes. ERF makes the same choice
 # from the other direction (ERF_PARALLEL_TEST_NRANKS defaults to '1;2;4' and
 # oversubscription is opt-in). Pass "2;4;6;8" to restore the full sweep.
-set(ERF_REMORA_PARALLEL_TEST_NRANKS "2;4" CACHE STRING
+set(COASTER_PARALLEL_TEST_NRANKS "2;4" CACHE STRING
     "Semicolon-separated MPI rank counts for the upwelling parallel tests")
-message(STATUS "ERF-REMORA symbol policy: prefixed (fixed)")
-
-if(ERF_REMORA_ENABLE_OPENMP)
-  set(Kokkos_ENABLE_OPENMP ON CACHE BOOL "" FORCE)
-  set(Kokkos_ENABLE_SERIAL ON CACHE BOOL "" FORCE)
-endif()
+message(STATUS "COASTER symbol policy: prefixed (fixed)")
 
 set(AMReX_SPACEDIM 3 CACHE STRING "" FORCE)
-set(AMReX_MPI ${ERF_REMORA_ENABLE_MPI} CACHE BOOL "" FORCE)
-set(AMReX_OMP ${ERF_REMORA_ENABLE_OPENMP} CACHE BOOL "" FORCE)
+set(AMReX_MPI ${COASTER_ENABLE_MPI} CACHE BOOL "" FORCE)
+set(AMReX_OMP ${COASTER_ENABLE_OPENMP} CACHE BOOL "" FORCE)
 set(AMReX_PRECISION DOUBLE CACHE STRING "" FORCE)
 set(AMReX_EB ON CACHE BOOL "" FORCE)
 set(AMReX_FORTRAN OFF CACHE BOOL "" FORCE)
@@ -63,7 +58,7 @@ set(AMReX_FORTRAN_INTERFACES OFF CACHE BOOL "" FORCE)
 set(AMReX_AMRDATA OFF CACHE BOOL "" FORCE)
 set(AMReX_PARTICLES ON CACHE BOOL "" FORCE)
 set(AMReX_LINEAR_SOLVERS ON CACHE BOOL "" FORCE)
-set(AMReX_PLOTFILE_TOOLS ${ERF_REMORA_ENABLE_FCOMPARE} CACHE BOOL "" FORCE)
+set(AMReX_PLOTFILE_TOOLS ${COASTER_ENABLE_FCOMPARE} CACHE BOOL "" FORCE)
 set(AMReX_INSTALL OFF CACHE BOOL "" FORCE)
 set(AMReX_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(AMReX_ASSERTIONS ON CACHE BOOL "" FORCE)
@@ -73,21 +68,20 @@ set(AMReX_FPE OFF CACHE BOOL "" FORCE)
 set(AMReX_TINY_PROFILE ON CACHE BOOL "" FORCE)
 # This build owns AMReX, so its backend follows ours. Pick the GPU with
 # CMAKE_CUDA_ARCHITECTURES (80 for Perlmutter's A100s).
-set(AMReX_GPU_BACKEND ${ERF_REMORA_GPU_BACKEND} CACHE STRING "" FORCE)
-set(_erf_remora_cuda OFF)
-if(ERF_REMORA_GPU_BACKEND STREQUAL "CUDA")
-  set(_erf_remora_cuda ON)
+set(AMReX_GPU_BACKEND ${COASTER_GPU_BACKEND} CACHE STRING "" FORCE)
+set(_coaster_cuda OFF)
+if(COASTER_GPU_BACKEND STREQUAL "CUDA")
+  set(_coaster_cuda ON)
   set(CMAKE_CUDA_STANDARD 17)
   set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 endif()
 set(ERF_ENABLE_HIP OFF CACHE BOOL "" FORCE)
 set(ERF_ENABLE_SYCL OFF CACHE BOOL "" FORCE)
-set(Kokkos_ENABLE_CUDA ${_erf_remora_cuda} CACHE BOOL "" FORCE)
-set(Kokkos_ENABLE_CUDA_LAMBDA ${_erf_remora_cuda} CACHE BOOL "" FORCE)
-set(Kokkos_ENABLE_CUDA_RELOCATABLE_DEVICE_CODE ${_erf_remora_cuda} CACHE BOOL "" FORCE)
-message(STATUS "Coupled GPU backend: ${ERF_REMORA_GPU_BACKEND}; precision: DOUBLE")
+message(STATUS "Coupled GPU backend: ${COASTER_GPU_BACKEND}; precision: DOUBLE")
 
-option(ERF_ENABLE_RRTMGP "Enable RTE-RRTMGP Radiation" ON)
+# RRTMGP radiation uses ERF's AMReX backend, which ERF builds whenever NetCDF is
+# on. ERF_ENABLE_RRTMGP would add only the Kokkos backend and Kokkos itself.
+set(ERF_ENABLE_RRTMGP OFF CACHE BOOL "" FORCE)
 option(ERF_ENABLE_NETCDF "Enable NETCDF" ON)
 option(REMORA_ENABLE_PNETCDF "Enable REMORA PNetCDF IO" ON)
 
@@ -99,23 +93,23 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
 set(ERF_DIM 3 CACHE STRING "" FORCE)
 set(ERF_USE_INTERNAL_AMREX OFF CACHE BOOL "" FORCE)
-set(ERF_ENABLE_MPI ${ERF_REMORA_ENABLE_MPI} CACHE BOOL "" FORCE)
-set(ERF_ENABLE_OPENMP ${ERF_REMORA_ENABLE_OPENMP} CACHE BOOL "" FORCE)
+set(ERF_ENABLE_MPI ${COASTER_ENABLE_MPI} CACHE BOOL "" FORCE)
+set(ERF_ENABLE_OPENMP ${COASTER_ENABLE_OPENMP} CACHE BOOL "" FORCE)
 set(ERF_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(ERF_ENABLE_DOCUMENTATION OFF CACHE BOOL "" FORCE)
 set(ERF_ENABLE_HDF5 OFF CACHE BOOL "" FORCE)
 set(ERF_ENABLE_PARTICLES OFF CACHE BOOL "" FORCE)
-set(ERF_ENABLE_FCOMPARE ${ERF_REMORA_ENABLE_FCOMPARE} CACHE BOOL "" FORCE)
+set(ERF_ENABLE_FCOMPARE ${COASTER_ENABLE_FCOMPARE} CACHE BOOL "" FORCE)
 set(ERF_PRECISION DOUBLE CACHE STRING "" FORCE)
 set(ERF_BUILD_LIBRARY_ONLY ON CACHE BOOL "" FORCE)
 set(ERF_ENABLE_MULTIBLOCK ON CACHE BOOL "" FORCE)
 set(ERF_ENABLE_TINY_PROFILE ON CACHE BOOL "" FORCE)
-set(ERF_ENABLE_CUDA ${_erf_remora_cuda} CACHE BOOL "" FORCE)
+set(ERF_ENABLE_CUDA ${_coaster_cuda} CACHE BOOL "" FORCE)
 
 set(REMORA_DIM 3 CACHE STRING "" FORCE)
 set(REMORA_USE_INTERNAL_AMREX OFF CACHE BOOL "" FORCE)
-set(REMORA_ENABLE_MPI ${ERF_REMORA_ENABLE_MPI} CACHE BOOL "" FORCE)
-set(REMORA_ENABLE_OPENMP ${ERF_REMORA_ENABLE_OPENMP} CACHE BOOL "" FORCE)
+set(REMORA_ENABLE_MPI ${COASTER_ENABLE_MPI} CACHE BOOL "" FORCE)
+set(REMORA_ENABLE_OPENMP ${COASTER_ENABLE_OPENMP} CACHE BOOL "" FORCE)
 set(REMORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(REMORA_ENABLE_DOCUMENTATION OFF CACHE BOOL "" FORCE)
 set(REMORA_ENABLE_FCOMPARE OFF CACHE BOOL "" FORCE)
@@ -132,7 +126,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Submodules/ERF/CMake"
 add_subdirectory(Submodules/ERF erf-build)
 add_subdirectory(Submodules/REMORA remora-build)
 
-if(ERF_REMORA_ENABLE_FCOMPARE)
+if(COASTER_ENABLE_FCOMPARE)
   if(WIN32)
     set(FCOMPARE_EXE
         "${CMAKE_BINARY_DIR}/amrex-build/Tools/Plotfile/*/amrex_fcompare.exe"
@@ -215,14 +209,8 @@ if(COASTER_ENABLE_WW3)
 endif()
 
 # The driver's own sources launch AMReX device lambdas, so they compile as CUDA too.
-if(_erf_remora_cuda)
+if(_coaster_cuda)
   setup_target_for_cuda_compilation(coaster)
-endif()
-
-if(TARGET Kokkos::kokkos)
-  target_link_libraries(coaster PRIVATE Kokkos::kokkos)
-elseif(TARGET kokkoscore)
-  target_link_libraries(coaster PRIVATE kokkoscore)
 endif()
 
 install(
@@ -230,7 +218,7 @@ install(
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-if(ERF_REMORA_ENABLE_TESTS AND COASTER_ENABLE_WW3)
+if(COASTER_ENABLE_TESTS AND COASTER_ENABLE_WW3)
   # A WW3 build runs only as one program of an MPMD pair with WW3, so it cannot run the
   # ERF <-> REMORA tests below. Its tests pair it with tests/fake_ww3, which speaks
   # WW3's side of the exchange without WW3 itself.
@@ -306,14 +294,14 @@ if(ERF_REMORA_ENABLE_TESTS AND COASTER_ENABLE_WW3)
   set_tests_properties(ww3_fake_mask_mismatch PROPERTIES
     LABELS "ww3"
     PASS_REGULAR_EXPRESSION "\\(5,7\\) water in ERF, land in WW3")
-elseif(ERF_REMORA_ENABLE_TESTS)
+elseif(COASTER_ENABLE_TESTS)
   enable_testing()
   add_executable(test_coupled_cadence tests/test_coupled_cadence.cpp)
   target_include_directories(test_coupled_cadence PRIVATE Source)
   add_test(NAME coupled_cadence COMMAND test_coupled_cadence)
   set_tests_properties(coupled_cadence PROPERTIES LABELS "cadence")
 
-  function(erf_remora_add_restart_test _name _input _work_subdir)
+  function(coaster_add_restart_test _name _input _work_subdir)
     set(options)
     set(oneValueArgs
       ERF_RESTART_SUFFIX
@@ -327,33 +315,33 @@ elseif(ERF_REMORA_ENABLE_TESTS)
       REMORA_CHECK_INT
       EXCHANGE_PLOT_INT)
     set(multiValueArgs RUNTIME_ARGS)
-    cmake_parse_arguments(ERF_REMORA "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+    cmake_parse_arguments(COASTER "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    list(JOIN ERF_REMORA_RUNTIME_ARGS ";" _args_joined)
+    list(JOIN COASTER_RUNTIME_ARGS ";" _args_joined)
     add_test(
       NAME ${_name}
       COMMAND
         "${CMAKE_COMMAND}"
         -DCOASTER_EXE=${COASTER_EXE}
-        -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-        -DERF_REMORA_INPUT_FILE=${_input}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DCOASTER_INPUT_FILE=${_input}
         -DFCOMPARE_EXE=${FCOMPARE_EXE}
-        -DERF_REMORA_TEST_FCOMPARE_RTOL=${ERF_REMORA_TEST_FCOMPARE_RTOL}
-        -DERF_REMORA_TEST_FCOMPARE_ATOL=${ERF_REMORA_TEST_FCOMPARE_ATOL}
-        -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
-        -DERF_REMORA_WORK_SUBDIR=${_work_subdir}
-        -DERF_REMORA_ERF_RESTART_SUFFIX=${ERF_REMORA_ERF_RESTART_SUFFIX}
-        -DERF_REMORA_REMORA_RESTART_SUFFIX=${ERF_REMORA_REMORA_RESTART_SUFFIX}
-        -DERF_REMORA_ERF_COMPARE_SUFFIX=${ERF_REMORA_ERF_COMPARE_SUFFIX}
-        -DERF_REMORA_REMORA_COMPARE_SUFFIX=${ERF_REMORA_REMORA_COMPARE_SUFFIX}
-        -DERF_REMORA_EXCHANGE_COMPARE_SUFFIX=${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}
-        -DERF_REMORA_ERF_PLOT_INT=${ERF_REMORA_ERF_PLOT_INT}
-        -DERF_REMORA_ERF_CHECK_INT=${ERF_REMORA_ERF_CHECK_INT}
-        -DERF_REMORA_REMORA_PLOT_INT=${ERF_REMORA_REMORA_PLOT_INT}
-        -DERF_REMORA_REMORA_CHECK_INT=${ERF_REMORA_REMORA_CHECK_INT}
-        -DERF_REMORA_EXCHANGE_PLOT_INT=${ERF_REMORA_EXCHANGE_PLOT_INT}
-        "-DERF_REMORA_ARGS=${_args_joined}"
-        -P "${ERF_REMORA_RESTART_TEST_SCRIPT}"
+        -DCOASTER_TEST_FCOMPARE_RTOL=${COASTER_TEST_FCOMPARE_RTOL}
+        -DCOASTER_TEST_FCOMPARE_ATOL=${COASTER_TEST_FCOMPARE_ATOL}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+        -DCOASTER_WORK_SUBDIR=${_work_subdir}
+        -DCOASTER_ERF_RESTART_SUFFIX=${COASTER_ERF_RESTART_SUFFIX}
+        -DCOASTER_REMORA_RESTART_SUFFIX=${COASTER_REMORA_RESTART_SUFFIX}
+        -DCOASTER_ERF_COMPARE_SUFFIX=${COASTER_ERF_COMPARE_SUFFIX}
+        -DCOASTER_REMORA_COMPARE_SUFFIX=${COASTER_REMORA_COMPARE_SUFFIX}
+        -DCOASTER_EXCHANGE_COMPARE_SUFFIX=${COASTER_EXCHANGE_COMPARE_SUFFIX}
+        -DCOASTER_ERF_PLOT_INT=${COASTER_ERF_PLOT_INT}
+        -DCOASTER_ERF_CHECK_INT=${COASTER_ERF_CHECK_INT}
+        -DCOASTER_REMORA_PLOT_INT=${COASTER_REMORA_PLOT_INT}
+        -DCOASTER_REMORA_CHECK_INT=${COASTER_REMORA_CHECK_INT}
+        -DCOASTER_EXCHANGE_PLOT_INT=${COASTER_EXCHANGE_PLOT_INT}
+        "-DCOASTER_ARGS=${_args_joined}"
+        -P "${COASTER_RESTART_TEST_SCRIPT}"
     )
     set_tests_properties(${_name}
       PROPERTIES
@@ -362,7 +350,7 @@ elseif(ERF_REMORA_ENABLE_TESTS)
     )
   endfunction()
 
-  function(erf_remora_add_parallel_tests _test_prefix _input _work_subdir_prefix)
+  function(coaster_add_parallel_tests _test_prefix _input _work_subdir_prefix)
     set(options)
     set(oneValueArgs
       ERF_COMPARE_SUFFIX
@@ -373,84 +361,84 @@ elseif(ERF_REMORA_ENABLE_TESTS)
       EXCHANGE_PLOT_INT
       MPI_NPROCS)
     set(multiValueArgs RUNTIME_ARGS)
-    cmake_parse_arguments(ERF_REMORA "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+    cmake_parse_arguments(COASTER "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    list(JOIN ERF_REMORA_RUNTIME_ARGS ";" _args_joined)
+    list(JOIN COASTER_RUNTIME_ARGS ";" _args_joined)
     add_test(
-      NAME ${_test_prefix}_np${ERF_REMORA_MPI_NPROCS}_smoke
+      NAME ${_test_prefix}_np${COASTER_MPI_NPROCS}_smoke
       COMMAND
         "${CMAKE_COMMAND}"
         -DCOASTER_EXE=${COASTER_EXE}
-        -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-        -DERF_REMORA_INPUT_FILE=${_input}
-        -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DCOASTER_INPUT_FILE=${_input}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
         -DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}
-        -DERF_REMORA_WORK_SUBDIR=${_work_subdir_prefix}_smoke
-        -DERF_REMORA_MPI_NPROCS=${ERF_REMORA_MPI_NPROCS}
-        -DERF_REMORA_ERF_COMPARE_SUFFIX=${ERF_REMORA_ERF_COMPARE_SUFFIX}
-        -DERF_REMORA_REMORA_COMPARE_SUFFIX=${ERF_REMORA_REMORA_COMPARE_SUFFIX}
-        -DERF_REMORA_EXCHANGE_COMPARE_SUFFIX=${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}
-        -DERF_REMORA_ERF_PLOT_INT=${ERF_REMORA_ERF_PLOT_INT}
-        -DERF_REMORA_REMORA_PLOT_INT=${ERF_REMORA_REMORA_PLOT_INT}
-        -DERF_REMORA_EXCHANGE_PLOT_INT=${ERF_REMORA_EXCHANGE_PLOT_INT}
-        "-DERF_REMORA_ARGS=${_args_joined}"
-        -P "${ERF_REMORA_MPI_SMOKE_TEST_SCRIPT}"
+        -DCOASTER_WORK_SUBDIR=${_work_subdir_prefix}_smoke
+        -DCOASTER_MPI_NPROCS=${COASTER_MPI_NPROCS}
+        -DCOASTER_ERF_COMPARE_SUFFIX=${COASTER_ERF_COMPARE_SUFFIX}
+        -DCOASTER_REMORA_COMPARE_SUFFIX=${COASTER_REMORA_COMPARE_SUFFIX}
+        -DCOASTER_EXCHANGE_COMPARE_SUFFIX=${COASTER_EXCHANGE_COMPARE_SUFFIX}
+        -DCOASTER_ERF_PLOT_INT=${COASTER_ERF_PLOT_INT}
+        -DCOASTER_REMORA_PLOT_INT=${COASTER_REMORA_PLOT_INT}
+        -DCOASTER_EXCHANGE_PLOT_INT=${COASTER_EXCHANGE_PLOT_INT}
+        "-DCOASTER_ARGS=${_args_joined}"
+        -P "${COASTER_MPI_SMOKE_TEST_SCRIPT}"
     )
-    set_tests_properties(${_test_prefix}_np${ERF_REMORA_MPI_NPROCS}_smoke
+    set_tests_properties(${_test_prefix}_np${COASTER_MPI_NPROCS}_smoke
       PROPERTIES
         LABELS "parallel"
-        PROCESSORS ${ERF_REMORA_MPI_NPROCS}
+        PROCESSORS ${COASTER_MPI_NPROCS}
     )
 
     add_test(
-      NAME ${_test_prefix}_np${ERF_REMORA_MPI_NPROCS}_compare_to_np1
+      NAME ${_test_prefix}_np${COASTER_MPI_NPROCS}_compare_to_np1
       COMMAND
         "${CMAKE_COMMAND}"
         -DCOASTER_EXE=${COASTER_EXE}
-        -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-        -DERF_REMORA_INPUT_FILE=${_input}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DCOASTER_INPUT_FILE=${_input}
         -DFCOMPARE_EXE=${FCOMPARE_EXE}
-        -DERF_REMORA_TEST_FCOMPARE_RTOL=${ERF_REMORA_TEST_FCOMPARE_RTOL}
-        -DERF_REMORA_TEST_FCOMPARE_ATOL=${ERF_REMORA_TEST_FCOMPARE_ATOL}
-        -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
+        -DCOASTER_TEST_FCOMPARE_RTOL=${COASTER_TEST_FCOMPARE_RTOL}
+        -DCOASTER_TEST_FCOMPARE_ATOL=${COASTER_TEST_FCOMPARE_ATOL}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
         -DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}
         -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
         -DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}
-        -DERF_REMORA_WORK_SUBDIR=${_work_subdir_prefix}_compare
-        -DERF_REMORA_MPI_NPROCS=${ERF_REMORA_MPI_NPROCS}
-        -DERF_REMORA_ERF_COMPARE_SUFFIX=${ERF_REMORA_ERF_COMPARE_SUFFIX}
-        -DERF_REMORA_REMORA_COMPARE_SUFFIX=${ERF_REMORA_REMORA_COMPARE_SUFFIX}
-        -DERF_REMORA_EXCHANGE_COMPARE_SUFFIX=${ERF_REMORA_EXCHANGE_COMPARE_SUFFIX}
-        -DERF_REMORA_ERF_PLOT_INT=${ERF_REMORA_ERF_PLOT_INT}
-        -DERF_REMORA_REMORA_PLOT_INT=${ERF_REMORA_REMORA_PLOT_INT}
-        -DERF_REMORA_EXCHANGE_PLOT_INT=${ERF_REMORA_EXCHANGE_PLOT_INT}
-        "-DERF_REMORA_ARGS=${_args_joined}"
-        -P "${ERF_REMORA_MPI_COMPARE_TEST_SCRIPT}"
+        -DCOASTER_WORK_SUBDIR=${_work_subdir_prefix}_compare
+        -DCOASTER_MPI_NPROCS=${COASTER_MPI_NPROCS}
+        -DCOASTER_ERF_COMPARE_SUFFIX=${COASTER_ERF_COMPARE_SUFFIX}
+        -DCOASTER_REMORA_COMPARE_SUFFIX=${COASTER_REMORA_COMPARE_SUFFIX}
+        -DCOASTER_EXCHANGE_COMPARE_SUFFIX=${COASTER_EXCHANGE_COMPARE_SUFFIX}
+        -DCOASTER_ERF_PLOT_INT=${COASTER_ERF_PLOT_INT}
+        -DCOASTER_REMORA_PLOT_INT=${COASTER_REMORA_PLOT_INT}
+        -DCOASTER_EXCHANGE_PLOT_INT=${COASTER_EXCHANGE_PLOT_INT}
+        "-DCOASTER_ARGS=${_args_joined}"
+        -P "${COASTER_MPI_COMPARE_TEST_SCRIPT}"
     )
-    set_tests_properties(${_test_prefix}_np${ERF_REMORA_MPI_NPROCS}_compare_to_np1
+    set_tests_properties(${_test_prefix}_np${COASTER_MPI_NPROCS}_compare_to_np1
       PROPERTIES
         LABELS "parallel"
-        PROCESSORS ${ERF_REMORA_MPI_NPROCS}
+        PROCESSORS ${COASTER_MPI_NPROCS}
     )
   endfunction()
 
   set(COASTER_EXE "$<TARGET_FILE:coaster>")
-  set(ERF_REMORA_TEST_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_reproducer.cmake")
-  set(ERF_REMORA_RESTART_TEST_SCRIPT
+  set(COASTER_TEST_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_reproducer.cmake")
+  set(COASTER_RESTART_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_restart_reproducer.cmake")
-  set(ERF_REMORA_MPI_SMOKE_TEST_SCRIPT
+  set(COASTER_MPI_SMOKE_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_mpi_upwelling_smoke.cmake")
-  set(ERF_REMORA_MPI_COMPARE_TEST_SCRIPT
+  set(COASTER_MPI_COMPARE_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_mpi_upwelling_compare.cmake")
-  set(ERF_REMORA_SST_COVERAGE_TEST_SCRIPT
+  set(COASTER_SST_COVERAGE_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_coupled_sst_coverage.cmake")
-  set(ERF_REMORA_SURFACE_CURRENT_TEST_SCRIPT
+  set(COASTER_SURFACE_CURRENT_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_coupled_surface_current.cmake")
-  set(ERF_REMORA_LANE_PROVENANCE_TEST_SCRIPT
+  set(COASTER_LANE_PROVENANCE_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_lane_provenance.cmake")
-  set(ERF_REMORA_NONFINITE_GUARDS_TEST_SCRIPT
+  set(COASTER_NONFINITE_GUARDS_TEST_SCRIPT
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_nonfinite_guards.cmake")
 
   add_test(
@@ -472,12 +460,12 @@ elseif(ERF_REMORA_ENABLE_TESTS)
     COMMAND
       "${CMAKE_COMMAND}"
       -DCOASTER_EXE=${COASTER_EXE}
-      -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-      -DERF_REMORA_INPUT_FILE=Exec/Upwelling/inputs_twoway
+      -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_twoway
       -DFEXTREMA_EXE=${FEXTREMA_EXE}
-      -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
-      -DERF_REMORA_MAX_STEP=2
-      -P "${ERF_REMORA_SST_COVERAGE_TEST_SCRIPT}"
+      -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+      -DCOASTER_MAX_STEP=2
+      -P "${COASTER_SST_COVERAGE_TEST_SCRIPT}"
   )
   set_tests_properties(reproducer_coupled_sst_coverage
     PROPERTIES
@@ -494,10 +482,10 @@ elseif(ERF_REMORA_ENABLE_TESTS)
       COMMAND
         "${CMAKE_COMMAND}"
         -DCOASTER_EXE=${COASTER_EXE}
-        -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-        -DERF_REMORA_INPUT_FILE=Exec/Upwelling/inputs_oneway
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_oneway
         -DFCOMPARE_EXE=${FCOMPARE_EXE}
-        -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_cold_start_average.cmake"
     )
     set_tests_properties(reproducer_cold_start_average
@@ -514,14 +502,14 @@ elseif(ERF_REMORA_ENABLE_TESTS)
       NAME reproducer_coupled_surface_current
       COMMAND
         "${CMAKE_COMMAND}"
-        -DERF_REMORA_DRIVER_EXE=${ERF_REMORA_DRIVER_EXE}
-        -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-        -DERF_REMORA_INPUT_FILE=Exec/Upwelling/inputs_twoway
+        -DCOASTER_EXE=${COASTER_EXE}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_twoway
         -DFEXTREMA_EXE=${FEXTREMA_EXE}
         -DFCOMPARE_EXE=${FCOMPARE_EXE}
-        -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
-        -DERF_REMORA_MAX_STEP=4
-        -P "${ERF_REMORA_SURFACE_CURRENT_TEST_SCRIPT}"
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+        -DCOASTER_MAX_STEP=4
+        -P "${COASTER_SURFACE_CURRENT_TEST_SCRIPT}"
     )
     set_tests_properties(reproducer_coupled_surface_current
       PROPERTIES
@@ -537,11 +525,11 @@ elseif(ERF_REMORA_ENABLE_TESTS)
     COMMAND
       "${CMAKE_COMMAND}"
       -DCOASTER_EXE=${COASTER_EXE}
-      -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-      -DERF_REMORA_INPUT_FILE=Exec/Upwelling/inputs_oneway
-      -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
-      -DERF_REMORA_MAX_STEP=1
-      -P "${ERF_REMORA_LANE_PROVENANCE_TEST_SCRIPT}"
+      -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_oneway
+      -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+      -DCOASTER_MAX_STEP=1
+      -P "${COASTER_LANE_PROVENANCE_TEST_SCRIPT}"
   )
   set_tests_properties(reproducer_lane_provenance
     PROPERTIES
@@ -556,31 +544,31 @@ elseif(ERF_REMORA_ENABLE_TESTS)
     COMMAND
       "${CMAKE_COMMAND}"
       -DCOASTER_EXE=${COASTER_EXE}
-      -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-      -DERF_REMORA_INPUT_FILE=Exec/Upwelling/inputs_twoway
-      -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
-      -P "${ERF_REMORA_NONFINITE_GUARDS_TEST_SCRIPT}"
+      -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_twoway
+      -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+      -P "${COASTER_NONFINITE_GUARDS_TEST_SCRIPT}"
   )
   set_tests_properties(reproducer_nonfinite_guards
     PROPERTIES
       LABELS "reproducer;coupling"
       PROCESSORS 1
   )
-  if(ERF_REMORA_ENABLE_MPI AND MPIEXEC_EXECUTABLE)
-    foreach(_mpi_nprocs IN LISTS ERF_REMORA_PARALLEL_TEST_NRANKS)
+  if(COASTER_ENABLE_MPI AND MPIEXEC_EXECUTABLE)
+    foreach(_mpi_nprocs IN LISTS COASTER_PARALLEL_TEST_NRANKS)
       add_test(
         NAME parallel_nonfinite_guards_np${_mpi_nprocs}
         COMMAND
           "${CMAKE_COMMAND}"
           -DCOASTER_EXE=${COASTER_EXE}
-          -DERF_REMORA_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-          -DERF_REMORA_INPUT_FILE=Exec/Upwelling/inputs_twoway
-          -DERF_REMORA_RRTMGP_DIR=${ERF_REMORA_RRTMGP_DIR}
+          -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+          -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_twoway
+          -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
           -DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}
           -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
           -DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}
-          -DERF_REMORA_MPI_NPROCS=${_mpi_nprocs}
-          -P "${ERF_REMORA_NONFINITE_GUARDS_TEST_SCRIPT}"
+          -DCOASTER_MPI_NPROCS=${_mpi_nprocs}
+          -P "${COASTER_NONFINITE_GUARDS_TEST_SCRIPT}"
       )
       set_tests_properties(parallel_nonfinite_guards_np${_mpi_nprocs}
         PROPERTIES
@@ -618,7 +606,7 @@ elseif(ERF_REMORA_ENABLE_TESTS)
       else()
         set(_atm_compare_suffix "00${_final_atm_steps}")
       endif()
-      erf_remora_add_restart_test(
+      coaster_add_restart_test(
         reproducer_restart_independent_exchange_${_exchange}
         Exec/Upwelling/inputs_twoway restart_exchange_${_exchange}
         ERF_RESTART_SUFFIX 000${_exchange}
@@ -633,16 +621,16 @@ elseif(ERF_REMORA_ENABLE_TESTS)
           "erf.fixed_dt=1" "remora.fixed_dt=1.5" "remora.ndtfast=3"
           "driver.exchange_interval=${_exchange}" "max_step=${_final_ocean_steps}")
     endforeach()
-    set(_erf_remora_upwelling_cases
+    set(_coaster_upwelling_cases
       "oneway|Exec/Upwelling/inputs_oneway"
       "twoway|Exec/Upwelling/inputs_twoway")
-    set(_erf_remora_atm2ocn_modes state flux)
-    foreach(_case_entry IN LISTS _erf_remora_upwelling_cases)
+    set(_coaster_atm2ocn_modes state flux)
+    foreach(_case_entry IN LISTS _coaster_upwelling_cases)
       string(REPLACE "|" ";" _case_fields "${_case_entry}")
       list(GET _case_fields 0 _case_name)
       list(GET _case_fields 1 _case_input)
-      foreach(_atm2ocn_mode IN LISTS _erf_remora_atm2ocn_modes)
-        erf_remora_add_restart_test(
+      foreach(_atm2ocn_mode IN LISTS _coaster_atm2ocn_modes)
+        coaster_add_restart_test(
           reproducer_restart_${_case_name}_${_atm2ocn_mode}_matched
           ${_case_input}
           restart_${_case_name}_${_atm2ocn_mode}_matched
@@ -664,7 +652,7 @@ elseif(ERF_REMORA_ENABLE_TESTS)
             "max_step=2"
         )
 
-        erf_remora_add_restart_test(
+        coaster_add_restart_test(
           reproducer_restart_${_case_name}_${_atm2ocn_mode}_substep
           ${_case_input}
           restart_${_case_name}_${_atm2ocn_mode}_substep
@@ -693,7 +681,7 @@ elseif(ERF_REMORA_ENABLE_TESTS)
           set(_a2o_average_variant average_flux_lanes)
           set(_a2o_average_arg "driver.time_average_atm2ocn_flux=1")
         endif()
-        erf_remora_add_restart_test(
+        coaster_add_restart_test(
           reproducer_restart_${_case_name}_${_atm2ocn_mode}_${_a2o_average_variant}_substep
           ${_case_input}
           restart_${_case_name}_${_atm2ocn_mode}_${_a2o_average_variant}_substep
@@ -723,23 +711,23 @@ elseif(ERF_REMORA_ENABLE_TESTS)
       "FCOMPARE_EXE is unset")
   endif()
 
-  if(ERF_REMORA_ENABLE_MPI
+  if(COASTER_ENABLE_MPI
      AND MPIEXEC_EXECUTABLE
      AND FCOMPARE_EXE)
-    set(_erf_remora_upwelling_cases
+    set(_coaster_upwelling_cases
       "oneway|Exec/Upwelling/inputs_oneway"
       "twoway|Exec/Upwelling/inputs_twoway")
-    set(_erf_remora_atm2ocn_modes state flux)
+    set(_coaster_atm2ocn_modes state flux)
 
     # See the comment above the restart tests for why these run the deck's
     # own PBL scheme rather than overriding it.
-    foreach(_case_entry IN LISTS _erf_remora_upwelling_cases)
+    foreach(_case_entry IN LISTS _coaster_upwelling_cases)
       string(REPLACE "|" ";" _case_fields "${_case_entry}")
       list(GET _case_fields 0 _case_name)
       list(GET _case_fields 1 _case_input)
-      foreach(_atm2ocn_mode IN LISTS _erf_remora_atm2ocn_modes)
-        foreach(_mpi_nprocs IN LISTS ERF_REMORA_PARALLEL_TEST_NRANKS)
-          erf_remora_add_parallel_tests(
+      foreach(_atm2ocn_mode IN LISTS _coaster_atm2ocn_modes)
+        foreach(_mpi_nprocs IN LISTS COASTER_PARALLEL_TEST_NRANKS)
+          coaster_add_parallel_tests(
             parallel_upwelling_${_case_name}_${_atm2ocn_mode}_matched
             ${_case_input}
             mpi_${_case_name}_${_atm2ocn_mode}_matched_np${_mpi_nprocs}
@@ -758,7 +746,7 @@ elseif(ERF_REMORA_ENABLE_TESTS)
               "max_step=2"
           )
 
-          erf_remora_add_parallel_tests(
+          coaster_add_parallel_tests(
             parallel_upwelling_${_case_name}_${_atm2ocn_mode}_substep
             ${_case_input}
             mpi_${_case_name}_${_atm2ocn_mode}_substep_np${_mpi_nprocs}
@@ -784,7 +772,7 @@ elseif(ERF_REMORA_ENABLE_TESTS)
             set(_a2o_average_variant average_flux_lanes)
             set(_a2o_average_arg "driver.time_average_atm2ocn_flux=1")
           endif()
-          erf_remora_add_parallel_tests(
+          coaster_add_parallel_tests(
             parallel_upwelling_${_case_name}_${_atm2ocn_mode}_${_a2o_average_variant}_substep
             ${_case_input}
             mpi_${_case_name}_${_atm2ocn_mode}_${_a2o_average_variant}_substep_np${_mpi_nprocs}
@@ -809,6 +797,6 @@ elseif(ERF_REMORA_ENABLE_TESTS)
   else()
     message(STATUS
       "Skipping top-level MPI upwelling test registration because "
-      "ERF_REMORA_ENABLE_MPI is OFF or MPIEXEC_EXECUTABLE or FCOMPARE_EXE is unset")
+      "COASTER_ENABLE_MPI is OFF or MPIEXEC_EXECUTABLE or FCOMPARE_EXE is unset")
   endif()
 endif()

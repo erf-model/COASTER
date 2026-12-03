@@ -24,9 +24,8 @@ MPI + OpenMP build
 ------------------
 
 Use a separate build directory to keep the MPI-only build.
-``ERF_REMORA_ENABLE_OPENMP=ON`` also turns on ``Kokkos_ENABLE_OPENMP`` and
-``Kokkos_ENABLE_SERIAL`` alongside the per-solver OpenMP flags, so those do not
-need to be passed by hand:
+``COASTER_ENABLE_OPENMP=ON`` turns on the per-solver OpenMP flags, so those
+do not need to be passed by hand:
 
 .. code-block:: bash
 
@@ -34,7 +33,7 @@ need to be passed by hand:
      -DCMAKE_C_COMPILER=mpicc \
      -DCMAKE_CXX_COMPILER=mpicxx \
      -DCMAKE_Fortran_COMPILER=mpif90 \
-     -DERF_REMORA_ENABLE_OPENMP=ON
+     -DCOASTER_ENABLE_OPENMP=ON
    cmake --build build_omp -j 8 --target coaster
 
 .. _sec:CMakeOptions:
@@ -52,19 +51,19 @@ REMORA.
    * - Option
      - Default
      - Meaning
-   * - ``ERF_REMORA_ENABLE_MPI``
+   * - ``COASTER_ENABLE_MPI``
      - ``ON``
      - Build AMReX, ERF and REMORA with MPI.
-   * - ``ERF_REMORA_ENABLE_OPENMP``
+   * - ``COASTER_ENABLE_OPENMP``
      - ``OFF``
-     - Build with OpenMP, including the Kokkos OpenMP backend.
-   * - ``ERF_REMORA_ENABLE_TESTS``
+     - Build with OpenMP.
+   * - ``COASTER_ENABLE_TESTS``
      - ``OFF``
      - Register the CTest suite; see :ref:`Testing`.
-   * - ``ERF_REMORA_ENABLE_FCOMPARE``
-     - same as ``ERF_REMORA_ENABLE_TESTS``
+   * - ``COASTER_ENABLE_FCOMPARE``
+     - same as ``COASTER_ENABLE_TESTS``
      - Build AMReX's ``fcompare``, used by the regression tests.
-   * - ``ERF_REMORA_PARALLEL_TEST_NRANKS``
+   * - ``COASTER_PARALLEL_TEST_NRANKS``
      - ``2;4``
      - MPI rank counts swept by the parallel tests. ``2;4;6;8`` gives the full
        sweep.
@@ -72,10 +71,10 @@ REMORA.
      - ``OFF``
      - Couple ERF to WaveWatch III. A build with it runs only as one program of
        an MPMD pair with WW3, never as ERF with REMORA alone, and needs
-       ``ERF_REMORA_ENABLE_MPI``. See :ref:`CouplingToWW3`.
-   * - ``ERF_REMORA_GPU_BACKEND``
+       ``COASTER_ENABLE_MPI``. See :ref:`CouplingToWW3`.
+   * - ``COASTER_GPU_BACKEND``
      - ``NONE``
-     - ``CUDA`` builds AMReX, ERF, REMORA, Kokkos and the driver for NVIDIA
+     - ``CUDA`` builds AMReX, ERF, REMORA and the driver for NVIDIA
        GPUs; choose the GPU with ``CMAKE_CUDA_ARCHITECTURES``. No other backend
        is wired up. See :ref:`sec:BuildingPerlmutterGPU`.
 
@@ -85,8 +84,12 @@ works without extra flags:
 * ``ERF_ENABLE_MULTIBLOCK``, ``ERF_ENABLE_TINY_PROFILE`` and
   ``REMORA_ENABLE_TINY_PROFILE`` are forced on, and ``ERF_ENABLE_HDF5`` is
   forced off. With the TinyProfiler on, every run ends with a timing table.
-* ``ERF_ENABLE_NETCDF``, ``ERF_ENABLE_PNETCDF``, ``REMORA_ENABLE_PNETCDF`` and
-  ``ERF_ENABLE_RRTMGP`` default to on.
+* ``ERF_ENABLE_NETCDF``, ``ERF_ENABLE_PNETCDF`` and ``REMORA_ENABLE_PNETCDF``
+  default to on.
+* ``ERF_ENABLE_RRTMGP`` is forced off. RRTMGP radiation still works: ERF
+  builds its AMReX port of RRTMGP whenever ``ERF_ENABLE_NETCDF`` is on.
+  ``ERF_ENABLE_RRTMGP`` would add only the RRTMGP library's Kokkos backend, and
+  with it Kokkos, which the coupled build does not use.
 * ``ERF_ENABLE_CRAY_AUTO_FIXES`` defaults to on and detects a Cray environment
   itself.
 
@@ -96,20 +99,15 @@ Run-time data and tools
 RRTMGP data files
 ^^^^^^^^^^^^^^^^^
 
-ERF cases that turn on radiation need the RRTMGP coefficient data files at run
-time. Set ``RRTMGP_DIR`` before running one:
-
-.. code-block:: bash
-
-   export RRTMGP_DIR=/path/to/rrtmgp-data-files
-
-``erf.rrtmgp_file_path`` only has an effect when ERF is built with RRTMGP,
-which the superbuild does by default.
+ERF cases that turn on radiation (``erf.radiation_model = "RRTMGP"``) read the
+RRTMGP coefficient netCDF files at run time from the directory named by
+``erf.rrtmgp_file_path``. RRTMGP needs a build with ``ERF_ENABLE_NETCDF=ON``,
+the default.
 
 ``fcompare``
 ^^^^^^^^^^^^
 
-With ``ERF_REMORA_ENABLE_FCOMPARE=ON`` the superbuild builds ``fcompare`` and
+With ``COASTER_ENABLE_FCOMPARE=ON`` the superbuild builds ``fcompare`` and
 sets ``FCOMPARE_EXE`` to it at configure time. To use a different binary in
 manual workflows, set it in the environment:
 
@@ -170,7 +168,7 @@ The profile loads ``cmake``, ``cray-hdf5-parallel``,
 modules, which supply the compiler, ``cray-mpich`` and, on a login node with
 the default ``gpu`` module, ``cudatoolkit``. It keeps the default
 ``cudatoolkit`` and ``cray-mpich`` because MPI's GPU transport library has to
-match the CUDA runtime that Kokkos builds against; the NetCDF version is the
+match the CUDA runtime that the build uses; the NetCDF version is the
 first one built against the ``cray-mpich`` 9.1 library name. It leaves
 ``cray-parallel-netcdf`` out, which is why that module is loaded separately;
 without it, REMORA's PNetCDF reads do not link.
@@ -190,8 +188,8 @@ Configure and build:
 Everything else the OCCAMS build needs is a default or is set by the
 superbuild (see :ref:`sec:CMakeOptions`). Notes on this configuration:
 
-* ``ERF_ENABLE_RRTMGP`` is on. ``inputs_OCCAMS_maximal_1day`` uses it; the
-  other OCCAMS decks run without radiation.
+* RRTMGP radiation comes with NetCDF. ``inputs_OCCAMS_maximal_1day`` uses it;
+  the other OCCAMS decks run without radiation.
 * ``ERF_ENABLE_NOAHMP`` pulls in the Noah-MP submodule, which is Fortran,
   hence ``-DCMAKE_Fortran_COMPILER=ftn``. It makes
   ``erf.land_surface_model = NOAHMP`` available at run time; the OCCAMS decks
@@ -233,11 +231,11 @@ loaded (it provides ``cudatoolkit`` and the ``craype-accel-nvidia80`` target):
      -DCMAKE_CXX_COMPILER=CC \
      -DCMAKE_Fortran_COMPILER=ftn \
      -DERF_ENABLE_NOAHMP=ON \
-     -DERF_REMORA_GPU_BACKEND=CUDA \
+     -DCOASTER_GPU_BACKEND=CUDA \
      -DCMAKE_CUDA_ARCHITECTURES=80
    cmake --build build_gpu_a100 -j16
 
-* ``ERF_REMORA_GPU_BACKEND=CUDA`` switches AMReX, ERF, REMORA, Kokkos and the
+* ``COASTER_GPU_BACKEND=CUDA`` switches AMReX, ERF, REMORA and the
   driver to CUDA together; ``80`` is the compute capability of Perlmutter's
   A100s.
 * Keep the CPU and GPU builds in separate directories, so each records which

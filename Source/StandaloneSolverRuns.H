@@ -1,5 +1,5 @@
-#ifndef ERF_REMORA_STANDALONE_SOLVER_RUNS_H_
-#define ERF_REMORA_STANDALONE_SOLVER_RUNS_H_
+#ifndef COASTER_STANDALONE_SOLVER_RUNS_H_
+#define COASTER_STANDALONE_SOLVER_RUNS_H_
 
 #include "CoasterMBContainer.H"
 
@@ -8,7 +8,7 @@
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
 
-namespace erf_remora
+namespace coaster
 {
 // Keep solver includes in separate translation units so ERF.H and REMORA.H
 // never appear together in one TU.
@@ -150,6 +150,6 @@ void REMORAApplyAtmosphericFluxes (void* remora_handle,
                                   amrex::Real time);
 amrex::Real REMORAEvolveOneStep (void* remora_handle, amrex::Real time, amrex::Real dt_request);
 void REMORAWriteAtFinalTime (void* remora_handle);
-} // namespace erf_remora
+} // namespace coaster
 
 #endif

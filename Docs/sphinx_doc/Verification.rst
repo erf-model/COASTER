@@ -15,7 +15,7 @@ Rank independence
    ctest --test-dir build_ci -L parallel --output-on-failure --no-tests=error
 
 For every Upwelling direction, contract and cadence, each rank count in
-``ERF_REMORA_PARALLEL_TEST_NRANKS`` runs once as a smoke test and once
+``COASTER_PARALLEL_TEST_NRANKS`` runs once as a smoke test and once
 compared against the serial run with ``fcompare``.
 
 Restart

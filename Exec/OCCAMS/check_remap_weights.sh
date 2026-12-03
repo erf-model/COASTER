@@ -28,7 +28,7 @@
 # Environment:
 #   DRIVER      coaster executable to run (required)
 #   FCOMPARE    amrex_fcompare (default: next to DRIVER, which needs the build
-#               configured with -DERF_REMORA_ENABLE_FCOMPARE=ON)
+#               configured with -DCOASTER_ENABLE_FCOMPARE=ON)
 #   LAUNCH      launcher prefix (default: "srun -N 1 -n 16"; set it empty to run
 #               the driver without a launcher)
 #   WRAP        placed between LAUNCH and DRIVER, e.g.
