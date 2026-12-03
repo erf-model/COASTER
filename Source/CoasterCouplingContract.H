@@ -1,11 +1,11 @@
-#ifndef ERF_REMORA_COUPLING_CONTRACT_H_
-#define ERF_REMORA_COUPLING_CONTRACT_H_
+#ifndef COASTER_COUPLING_CONTRACT_H_
+#define COASTER_COUPLING_CONTRACT_H_
 
 #include <AMReX_Vector.H>
 
 #include <string>
 
-namespace erf_remora::coupling
+namespace coaster::coupling
 {
 // Legacy contract reference:
 //   Warner et al. (2010), "Development of a Coupled Ocean-Atmosphere-Wave-
@@ -282,6 +282,6 @@ inline const amrex::Vector<std::string>& OceanToAtmosNames ()
     static const amrex::Vector<std::string> names {"SST", "Uoce", "Voce"};
     return names;
 }
-} // namespace erf_remora::coupling
+} // namespace coaster::coupling
 
 #endif

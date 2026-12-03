@@ -4,7 +4,7 @@
 
 #include <array>
 
-namespace erf_remora
+namespace coaster
 {
 void*
 CreateREMORASolver (const CoasterMBContainer& container)
@@ -181,4 +181,4 @@ REMORAWriteAtFinalTime (void* remora_handle)
 {
     return static_cast<REMORA*>(remora_handle)->WriteAtFinalTime();
 }
-} // namespace erf_remora
+} // namespace coaster

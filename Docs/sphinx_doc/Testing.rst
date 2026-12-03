@@ -4,7 +4,7 @@ Testing
 =======
 
 COASTER's tests are registered with CTest when the build is configured with
-``-DERF_REMORA_ENABLE_TESTS=ON``. Most of them run the Upwelling decks with
+``-DCOASTER_ENABLE_TESTS=ON``. Most of them run the Upwelling decks with
 command-line overrides; OCCAMS is not in the suite, since its external data is
 not in the repository. :ref:`Verification` describes what the tests establish.
 
@@ -19,14 +19,18 @@ The test scripts expect a lightweight build without radiation or NetCDF:
      -DCMAKE_BUILD_TYPE=RelWithDebInfo \
      -DCMAKE_C_COMPILER=mpicc \
      -DCMAKE_CXX_COMPILER=mpicxx \
-     -DERF_REMORA_ENABLE_TESTS=ON \
+     -DCOASTER_ENABLE_TESTS=ON \
      -DREMORA_ENABLE_PNETCDF=OFF \
-     -DERF_ENABLE_NETCDF=OFF \
-     -DERF_ENABLE_RRTMGP=OFF
+     -DERF_ENABLE_NETCDF=OFF
    cmake --build build_ci --parallel
 
-``ERF_REMORA_PARALLEL_TEST_NRANKS`` (default ``2;4``) sets the MPI rank counts
+``COASTER_PARALLEL_TEST_NRANKS`` (default ``2;4``) sets the MPI rank counts
 the parallel tests sweep; pass ``"2;4;6;8"`` for the full sweep.
+
+``COASTER_RRTMGP_DIR`` (default empty) names a directory holding the RRTMGP
+coefficient files. When it is set, the tests run with radiation on and pass it
+as ``erf.rrtmgp_file_path``. When it is empty, they run with
+``erf.radiation_model=None``. Radiation needs a NetCDF build.
 
 Running the suite
 -----------------
@@ -84,7 +88,7 @@ be selected with ``-R``:
    time-averaging control on).
 
 ``<N>``
-   A rank count from ``ERF_REMORA_PARALLEL_TEST_NRANKS``.
+   A rank count from ``COASTER_PARALLEL_TEST_NRANKS``.
 
 ``<kind>``
    ``smoke`` (does it run) or ``compare_to_np1`` (does it match the serial
@@ -159,8 +163,9 @@ Other tests
    exchange plotfile holds the atmosphere state after its first step, and that
    an unaveraged lane holds the state after its second (see
    :ref:`sec:TimeAveraging`). ``rain`` is not checked, since it is weighted per
-   ERF step. Without RRTMGP, ``SWrad``, ``LWrad``, ``Qair`` and ``cloud`` do
-   not change over those two steps, so the test cannot check their weights.
+   ERF step. Without radiation (``COASTER_RRTMGP_DIR`` empty), ``SWrad``, ``LWrad``,
+   ``Qair`` and ``cloud`` do not change over those two steps, so the test cannot
+   check their weights.
 
 ``reproducer_nonfinite_guards`` and ``parallel_nonfinite_guards_np<N>``
    Run ``inputs_twoway`` four times with ``driver.debug_inject_nan_lane`` and

@@ -40,31 +40,31 @@ cmake_policy(SET CMP0057 NEW)
 if(NOT DEFINED COASTER_EXE)
   message(FATAL_ERROR "COASTER_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_SOURCE_DIR)
-  message(FATAL_ERROR "ERF_REMORA_SOURCE_DIR is required")
+if(NOT DEFINED COASTER_SOURCE_DIR)
+  message(FATAL_ERROR "COASTER_SOURCE_DIR is required")
 endif()
-if(NOT DEFINED ERF_REMORA_INPUT_FILE)
-  message(FATAL_ERROR "ERF_REMORA_INPUT_FILE is required")
+if(NOT DEFINED COASTER_INPUT_FILE)
+  message(FATAL_ERROR "COASTER_INPUT_FILE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_MAX_STEP)
-  set(ERF_REMORA_MAX_STEP "1")
+if(NOT DEFINED COASTER_MAX_STEP)
+  set(COASTER_MAX_STEP "1")
 endif()
 
 if(NOT EXISTS "${COASTER_EXE}")
   message(FATAL_ERROR "Missing driver executable: ${COASTER_EXE}")
 endif()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing lane provenance deck: ${_input_file}")
 endif()
 
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 get_filename_component(_deck_dir "${_input_file}" DIRECTORY)
 
 set(_work_subdir "lane_provenance")
-if(DEFINED ERF_REMORA_WORK_SUBDIR AND NOT "${ERF_REMORA_WORK_SUBDIR}" STREQUAL "")
-  set(_work_subdir "${ERF_REMORA_WORK_SUBDIR}")
+if(DEFINED COASTER_WORK_SUBDIR AND NOT "${COASTER_WORK_SUBDIR}" STREQUAL "")
+  set(_work_subdir "${COASTER_WORK_SUBDIR}")
 endif()
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/${_work_subdir}")
 file(REMOVE_RECURSE "${_work_dir}")
@@ -90,7 +90,7 @@ endforeach()
 # single substep is still reported as an interval mean, and it is the label this
 # test reads, not the value.
 set(_common_args
-  "max_step=${ERF_REMORA_MAX_STEP}"
+  "max_step=${COASTER_MAX_STEP}"
   "erf.plot_int_1=-1"
   "remora.plot_int=-1"
   "erf.fixed_dt=1"
@@ -98,11 +98,11 @@ set(_common_args
   "remora.ndtfast=1"
   "driver.plot_int_exchange=1"
 )
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  if(NOT IS_DIRECTORY "${ERF_REMORA_RRTMGP_DIR}")
-    message(FATAL_ERROR "Missing RRTMGP directory: ${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  if(NOT IS_DIRECTORY "${COASTER_RRTMGP_DIR}")
+    message(FATAL_ERROR "Missing RRTMGP directory: ${COASTER_RRTMGP_DIR}")
   endif()
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()

@@ -13,7 +13,7 @@
 #include <limits>
 #include <string>
 
-namespace erf_remora
+namespace coaster
 {
 void
 RunAtmosphereWaves (int driver_verbose)
@@ -111,4 +111,4 @@ RunAtmosphereWaves (int driver_verbose)
 
     DestroyERFSolver(erf);
 }
-} // namespace erf_remora
+} // namespace coaster

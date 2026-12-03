@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the atmosphere-ocean vectors are turned between the grid axes correctly.
 
-Vectors cross the ERF-REMORA exchange as eastward/northward components: ERF turns its
+Vectors cross the COASTER exchange as eastward/northward components: ERF turns its
 wind and stress from its grid axes with its lat/lon, REMORA turns them onto its own axes
 with its grid `angle`, and the surface current goes the other way. This checks it on a run
 of the OCCAMS decks inputs_OCCAMS_rotcheck_state / _flux (see their comments).

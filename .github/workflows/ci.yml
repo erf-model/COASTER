@@ -61,11 +61,10 @@ jobs:
           -DCMAKE_CXX_COMPILER=mpicxx \
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-          -DERF_REMORA_ENABLE_TESTS=ON \
+          -DCOASTER_ENABLE_TESTS=ON \
           -DREMORA_ENABLE_PNETCDF=OFF \
           -DERF_ENABLE_NETCDF=OFF \
-          -DERF_ENABLE_RRTMGP=OFF \
-          -DERF_REMORA_PARALLEL_TEST_NRANKS="2;4"
+          -DCOASTER_PARALLEL_TEST_NRANKS="2;4"
 
     - name: Build
       run: |

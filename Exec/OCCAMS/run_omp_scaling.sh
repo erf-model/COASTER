@@ -14,7 +14,7 @@
 # 16 x 16. Each rank gets 2*threads logical CPUs (one core per thread, with both
 # hyperthreads of that core), the layout NERSC recommends for CPU nodes.
 #
-# Needs a driver built with -DERF_REMORA_ENABLE_OPENMP=ON (Docs/sphinx_doc/Building.rst, MPI + OpenMP
+# Needs a driver built with -DCOASTER_ENABLE_OPENMP=ON (Docs/sphinx_doc/Building.rst, MPI + OpenMP
 # build). A build without it ignores OMP_NUM_THREADS, so every run just measures
 # fewer ranks. The script checks the log for AMReX's OpenMP banner and flags a run
 # that lacks it.
@@ -51,7 +51,7 @@
 # drops z anyway.
 #
 # Usage, from anywhere:
-#   EXE=$SCRATCH/build_cpu_omp/erf-remora-driver sbatch Exec/OCCAMS/run_omp_scaling.sh
+#   EXE=$SCRATCH/build_cpu_omp/coaster sbatch Exec/OCCAMS/run_omp_scaling.sh
 #
 # Environment overrides:
 #   EXE          driver executable (required)
@@ -95,7 +95,7 @@ TOTAL_CORES=$((NNODES * CORES_PER_NODE))
 
 if [ ! -f "$EXE" ] || [ ! -x "$EXE" ]; then
     echo "EXE is not an executable file: $EXE" >&2
-    [ -d "$EXE" ] && echo "     it is a directory; did you mean $EXE/erf-remora-driver?" >&2
+    [ -d "$EXE" ] && echo "     it is a directory; did you mean $EXE/coaster?" >&2
     exit 1
 fi
 for f in "$OCCAMS_DIR/$DECK" "$OCCAMS_DIR/namelist.erf" \

@@ -7,7 +7,7 @@
 #include <AMReX_REAL.H>
 #include <AMReX_Vector.H>
 
-namespace erf_remora
+namespace coaster
 {
 // The atmosphere grid as the coupled deck gives it: erf.prob_lo, exactly one of
 // erf.prob_hi and erf.prob_extent, erf.n_cell and erf.is_periodic
@@ -48,6 +48,6 @@ ReadERFTopology ()
     t.is_periodic = {periodic[0], periodic[1], periodic[2]};
     return t;
 }
-} // namespace erf_remora
+} // namespace coaster
 
 #endif

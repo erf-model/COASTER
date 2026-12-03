@@ -16,7 +16,7 @@
 #include <sstream>
 #include <vector>
 
-namespace erf_remora
+namespace coaster
 {
 namespace
 {
@@ -253,4 +253,4 @@ CoasterWaveCoupler::CheckLandMask () const
         }
     }
 }
-} // namespace erf_remora
+} // namespace coaster

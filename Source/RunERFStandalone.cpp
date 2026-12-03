@@ -2,7 +2,7 @@
 
 #include <ERF.H>
 
-namespace erf_remora
+namespace coaster
 {
 void*
 CreateERFSolver (const CoasterMBContainer& container)
@@ -180,4 +180,4 @@ ERFWriteAtFinalTime (void* erf_handle)
 {
     return static_cast<ERF*>(erf_handle)->WriteAtFinalTime();
 }
-} // namespace erf_remora
+} // namespace coaster

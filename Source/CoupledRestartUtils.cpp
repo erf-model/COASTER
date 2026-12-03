@@ -18,12 +18,12 @@ GotoNextLine (std::istream& is)
 }
 
 int
-ComponentHeaderLines (erf_remora::restart::SolverKind solver) noexcept
+ComponentHeaderLines (coaster::restart::SolverKind solver) noexcept
 {
     switch (solver) {
-    case erf_remora::restart::SolverKind::ERF:
+    case coaster::restart::SolverKind::ERF:
         return 4;
-    case erf_remora::restart::SolverKind::REMORA:
+    case coaster::restart::SolverKind::REMORA:
         return 8;
     }
 
@@ -31,7 +31,7 @@ ComponentHeaderLines (erf_remora::restart::SolverKind solver) noexcept
 }
 }
 
-namespace erf_remora::restart
+namespace coaster::restart
 {
 const char*
 SolverKindName (SolverKind solver) noexcept
@@ -137,4 +137,4 @@ ReadCheckpointHeaderMetadata (const std::string& checkpoint_dir, SolverKind solv
 
     return meta;
 }
-} // namespace erf_remora::restart
+} // namespace coaster::restart

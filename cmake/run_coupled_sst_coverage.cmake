@@ -18,23 +18,23 @@
 if(NOT DEFINED COASTER_EXE)
   message(FATAL_ERROR "COASTER_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_SOURCE_DIR)
-  message(FATAL_ERROR "ERF_REMORA_SOURCE_DIR is required")
+if(NOT DEFINED COASTER_SOURCE_DIR)
+  message(FATAL_ERROR "COASTER_SOURCE_DIR is required")
 endif()
-if(NOT DEFINED ERF_REMORA_INPUT_FILE)
-  message(FATAL_ERROR "ERF_REMORA_INPUT_FILE is required")
+if(NOT DEFINED COASTER_INPUT_FILE)
+  message(FATAL_ERROR "COASTER_INPUT_FILE is required")
 endif()
 if(NOT DEFINED FEXTREMA_EXE)
   message(FATAL_ERROR "FEXTREMA_EXE is required")
 endif()
-if(NOT DEFINED ERF_REMORA_MAX_STEP)
-  set(ERF_REMORA_MAX_STEP "2")
+if(NOT DEFINED COASTER_MAX_STEP)
+  set(COASTER_MAX_STEP "2")
 endif()
 # Any uncovered cell that took the remap's zero fill drops t_surf to ~0 K, so a
 # floor well below every physical sea-surface temperature separates the two
 # outcomes without pinning the test to a particular deck's values.
-if(NOT DEFINED ERF_REMORA_TSURF_FLOOR_K)
-  set(ERF_REMORA_TSURF_FLOOR_K "100.0")
+if(NOT DEFINED COASTER_TSURF_FLOOR_K)
+  set(COASTER_TSURF_FLOOR_K "100.0")
 endif()
 
 if(NOT EXISTS "${COASTER_EXE}")
@@ -44,17 +44,17 @@ if(NOT EXISTS "${FEXTREMA_EXE}")
   message(FATAL_ERROR "Missing fextrema executable: ${FEXTREMA_EXE}")
 endif()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing coverage deck: ${_input_file}")
 endif()
 
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 get_filename_component(_deck_dir "${_input_file}" DIRECTORY)
 
 set(_work_subdir "coupled_sst_coverage")
-if(DEFINED ERF_REMORA_WORK_SUBDIR AND NOT "${ERF_REMORA_WORK_SUBDIR}" STREQUAL "")
-  set(_work_subdir "${ERF_REMORA_WORK_SUBDIR}")
+if(DEFINED COASTER_WORK_SUBDIR AND NOT "${COASTER_WORK_SUBDIR}" STREQUAL "")
+  set(_work_subdir "${COASTER_WORK_SUBDIR}")
 endif()
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/${_work_subdir}")
 file(REMOVE_RECURSE "${_work_dir}")
@@ -77,15 +77,15 @@ foreach(_fname IN LISTS _required_files)
 endforeach()
 
 set(_common_args
-  "max_step=${ERF_REMORA_MAX_STEP}"
+  "max_step=${COASTER_MAX_STEP}"
   "erf.plot_int_1=-1"
   "remora.plot_int=-1"
 )
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  if(NOT IS_DIRECTORY "${ERF_REMORA_RRTMGP_DIR}")
-    message(FATAL_ERROR "Missing RRTMGP directory: ${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  if(NOT IS_DIRECTORY "${COASTER_RRTMGP_DIR}")
+    message(FATAL_ERROR "Missing RRTMGP directory: ${COASTER_RRTMGP_DIR}")
   endif()
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()
@@ -179,9 +179,9 @@ endif()
 set(_tsurf_min "${CMAKE_MATCH_1}")
 set(_tsurf_max "${CMAKE_MATCH_2}")
 
-if(_tsurf_min LESS ERF_REMORA_TSURF_FLOOR_K)
+if(_tsurf_min LESS COASTER_TSURF_FLOOR_K)
   message(FATAL_ERROR
-    "t_surf fell to ${_tsurf_min} K (floor ${ERF_REMORA_TSURF_FLOOR_K} K) in "
+    "t_surf fell to ${_tsurf_min} K (floor ${COASTER_TSURF_FLOOR_K} K) in "
     "${_tsurf_last}.\n"
     "Only ${_partial_covered} of ${_partial_total} surface cells have an ocean "
     "donor. The uncovered cells took the remap's zero fill instead of keeping "
@@ -250,9 +250,9 @@ if(NOT _sliver_extrema MATCHES "t_surf[ \t]+([0-9.eE+-]+)[ \t]+([0-9.eE+-]+)")
 endif()
 set(_sliver_tsurf_min "${CMAKE_MATCH_1}")
 
-if(_sliver_tsurf_min LESS ERF_REMORA_TSURF_FLOOR_K)
+if(_sliver_tsurf_min LESS COASTER_TSURF_FLOOR_K)
   message(FATAL_ERROR
-    "t_surf fell to ${_sliver_tsurf_min} K (floor ${ERF_REMORA_TSURF_FLOOR_K} K) in "
+    "t_surf fell to ${_sliver_tsurf_min} K (floor ${COASTER_TSURF_FLOOR_K} K) in "
     "${_sliver_last}.\n"
     "The ocean clips ERF's first column across 5e-4 of its area. That cell was "
     "treated as covered and took a fraction of one ocean cell's SST instead of "
@@ -268,4 +268,4 @@ message(STATUS
   "  - t_surf range, partial run: ${_tsurf_min} / ${_tsurf_max} K\n"
   "  - t_surf min, sliver run:    ${_sliver_tsurf_min} K\n"
   "  - uncovered and sliver-covered cells both retained ERF's own value "
-  "(floor ${ERF_REMORA_TSURF_FLOOR_K} K)")
+  "(floor ${COASTER_TSURF_FLOOR_K} K)")

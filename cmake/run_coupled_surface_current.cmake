@@ -14,26 +14,26 @@
 #   erf_only  - erf.use_coupled_currents without the driver option must stop at start-up,
 #               rather than at the first exchange with no current to apply
 
-foreach(_req ERF_REMORA_DRIVER_EXE ERF_REMORA_SOURCE_DIR ERF_REMORA_INPUT_FILE
+foreach(_req COASTER_EXE COASTER_SOURCE_DIR COASTER_INPUT_FILE
              FEXTREMA_EXE FCOMPARE_EXE)
   if(NOT DEFINED ${_req})
     message(FATAL_ERROR "${_req} is required")
   endif()
 endforeach()
-if(NOT DEFINED ERF_REMORA_MAX_STEP)
-  set(ERF_REMORA_MAX_STEP "4")
+if(NOT DEFINED COASTER_MAX_STEP)
+  set(COASTER_MAX_STEP "4")
 endif()
-foreach(_exe "${ERF_REMORA_DRIVER_EXE}" "${FEXTREMA_EXE}" "${FCOMPARE_EXE}")
+foreach(_exe "${COASTER_EXE}" "${FEXTREMA_EXE}" "${FCOMPARE_EXE}")
   if(NOT EXISTS "${_exe}")
     message(FATAL_ERROR "Missing executable: ${_exe}")
   endif()
 endforeach()
 
-set(_input_file "${ERF_REMORA_SOURCE_DIR}/${ERF_REMORA_INPUT_FILE}")
+set(_input_file "${COASTER_SOURCE_DIR}/${COASTER_INPUT_FILE}")
 if(NOT EXISTS "${_input_file}")
   message(FATAL_ERROR "Missing deck: ${_input_file}")
 endif()
-get_filename_component(_input_name "${ERF_REMORA_INPUT_FILE}" NAME)
+get_filename_component(_input_name "${COASTER_INPUT_FILE}" NAME)
 get_filename_component(_deck_dir "${_input_file}" DIRECTORY)
 
 set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/coupled_surface_current")
@@ -50,17 +50,17 @@ endforeach()
 
 # One ocean step per atmosphere step, so every step is an exchange
 set(_common_args
-  "max_step=${ERF_REMORA_MAX_STEP}"
+  "max_step=${COASTER_MAX_STEP}"
   "erf.fixed_dt=1"
   "remora.fixed_dt=1"
   "remora.ndtfast=1"
-  "erf.plot_int_1=${ERF_REMORA_MAX_STEP}"
+  "erf.plot_int_1=${COASTER_MAX_STEP}"
   "remora.plot_int=-1"
   "erf.check_int=-1"
   "remora.check_int=-1"
 )
-if(DEFINED ERF_REMORA_RRTMGP_DIR AND NOT "${ERF_REMORA_RRTMGP_DIR}" STREQUAL "")
-  list(APPEND _common_args "erf.rrtmgp_file_path=${ERF_REMORA_RRTMGP_DIR}")
+if(DEFINED COASTER_RRTMGP_DIR AND NOT "${COASTER_RRTMGP_DIR}" STREQUAL "")
+  list(APPEND _common_args "erf.rrtmgp_file_path=${COASTER_RRTMGP_DIR}")
 else()
   list(APPEND _common_args "erf.radiation_model=None")
 endif()
@@ -75,7 +75,7 @@ function(_run_case _tag _expect)
   endforeach()
   set(_log "${_dir}/run.log")
   execute_process(
-    COMMAND "${ERF_REMORA_DRIVER_EXE}" "${_dir}/${_input_name}" ${_common_args} ${ARGN}
+    COMMAND "${COASTER_EXE}" "${_dir}/${_input_name}" ${_common_args} ${ARGN}
     WORKING_DIRECTORY "${_dir}"
     OUTPUT_FILE "${_log}"
     ERROR_FILE "${_log}"
@@ -142,7 +142,7 @@ _max_abs("${_o2a_last}" "Voce" _voce_max)
 if(_uoce_max EQUAL 0 AND _voce_max EQUAL 0)
   message(FATAL_ERROR
     "Uoce and Voce are zero everywhere in ${_o2a_last}. The wind has driven the ocean "
-    "for ${ERF_REMORA_MAX_STEP} steps, so REMORA's surface current never reached the "
+    "for ${COASTER_MAX_STEP} steps, so REMORA's surface current never reached the "
     "exchange.")
 endif()
 
