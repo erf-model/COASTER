@@ -99,6 +99,47 @@ When the two grids differ in horizontal extent or their cell counts are not in
 an integer ratio, the driver prints a ``coupled grids are non-conformal``
 warning and continues; the remap handles such grids.
 
+.. _sec:MeshRefinement:
+
+Mesh refinement
+---------------
+
+Each solver may refine its grid. The driver reads the number of levels and
+the refinement ratios for each solver and passes them to it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 18 50
+
+   * - Parameter
+     - Default
+     - Meaning
+   * - ``erf.max_level``, ``remora.max_level``
+     - ``amr.max_level``, else 0
+     - Finest level allowed in that solver.
+   * - ``erf.ref_ratio_vect``, ``remora.ref_ratio_vect``
+     - ``amr.ref_ratio_vect``, else ``2 2 1``
+     - Refinement ratio in x, y and z between each level and the next, three
+       values per level. Levels past the last ratio given use that ratio.
+       REMORA's z ratio must be 1.
+
+Where the finer levels go is set by each solver's own refinement controls
+(``erf.refinement_indicators``, ``remora.refinement_indicators``). The grids
+are made at initialization and kept: with more than one level, the driver
+stops if ``erf.regrid_int`` (ERF) or ``amr.regrid_int`` (REMORA) is positive.
+
+The fields are exchanged on level 0 of each solver:
+
+* Before sending, each solver averages its finer levels down onto level 0, so
+  level 0 holds the mean of the finer level under it. In the flux contract
+  ERF also averages its surface stress, heat fluxes and evaporation down.
+  Its radiative fluxes are computed on level 0 only.
+* After receiving, REMORA fills each field the driver supplied on its finer
+  levels by interpolation from the level below, as it fills NetCDF surface
+  forcing. In the flux contract the stress and tracer fluxes are then masked
+  with each level's own land mask. ERF gives each cell of a finer level the
+  SST, surface current and coverage of the level-0 cell it lies in.
+
 .. _sec:DriverParameters:
 
 Driver parameters

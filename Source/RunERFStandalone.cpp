@@ -8,10 +8,10 @@ void*
 CreateERFSolver (const CoasterMBContainer& container)
 {
     return CreateERFSolver(container.GetAtmRealBox(),
-                           container.GetMaxLevel(),
+                           container.GetAtmRefinement().max_level,
                            container.GetAtmNCell(),
                            container.GetCoord(),
-                           container.GetRefRatio(),
+                           container.GetAtmRefinement().ref_ratio,
                            container.GetIsPeriodic());
 }
 

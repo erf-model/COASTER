@@ -560,9 +560,11 @@ main (int argc, char* argv[])
                 << ". Proceeding with mapping-branch remap support.\n";
         }
 
-        int max_level = 0;
+        const coaster::SolverRefinement atm_refinement = coaster::ReadSolverRefinement("erf");
+        const coaster::SolverRefinement ocn_refinement = coaster::ReadSolverRefinement("remora");
+        amrex::Print() << "Coupled refinement: ERF max_level=" << atm_refinement.max_level
+                       << " REMORA max_level=" << ocn_refinement.max_level << "\n";
         int coord = 0;
-        amrex::Vector<amrex::IntVect> ref_ratio(1, amrex::IntVect(2));
         AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
             atm_is_periodic[0] == ocn_is_periodic[0] &&
             atm_is_periodic[1] == ocn_is_periodic[1],
@@ -579,7 +581,7 @@ main (int argc, char* argv[])
         }
         coaster::CoasterMBContainer container(
             atm_rb, n_cell_atm, ocn_rb, n_cell_ocn,
-            max_level, coord, ref_ratio, is_periodic,
+            atm_refinement, ocn_refinement, coord, is_periodic,
             erf_dt, ocean_macro_dt,
             cadence.atmosphere_steps, cadence.ocean_steps,
             atm2ocn_contract, use_two_way_coupling);

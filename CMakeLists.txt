@@ -473,6 +473,25 @@ elseif(COASTER_ENABLE_TESTS)
       PROCESSORS 1
   )
 
+  # A refined patch in both solvers: each one's level 1 must receive the coupled fields,
+  # and regridding must be refused (cmake/run_two_level.cmake)
+  add_test(
+    NAME reproducer_two_level
+    COMMAND
+      "${CMAKE_COMMAND}"
+      -DCOASTER_EXE=${COASTER_EXE}
+      -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}
+      -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
+      -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_two_level.cmake"
+  )
+  set_tests_properties(reproducer_two_level
+    PROPERTIES
+      LABELS "reproducer;coupling;amr"
+      PROCESSORS 2
+  )
+
   # On a cold start with two atmosphere substeps per exchange, the averaged
   # atmos->ocean forcing must equal the atmosphere state after its first
   # substep. See issue #18.
