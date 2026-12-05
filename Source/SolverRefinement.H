@@ -84,15 +84,16 @@ ReadSolverRefinement (const std::string& prefix)
     if (r.max_level < 0) {
         amrex::Abort(max_level_key + " must be 0 or more.");
     }
+
+    // Both namespaces' ratios are read, and so checked, even when they are not used
+    amrex::Vector<amrex::IntVect> amr_ratio;
+    const bool amr_given = ReadRefinementRatios("amr", r.max_level, amr_ratio);
+    const bool own_given = ReadRefinementRatios(prefix, r.max_level, r.ref_ratio);
     if (r.max_level == 0) {
         r.ref_ratio.assign(1, amrex::IntVect(AMREX_D_DECL(2,2,1)));
         return r;
     }
-
-    // The amr. ratios are read, and so checked, even when the solver has its own
-    amrex::Vector<amrex::IntVect> amr_ratio;
-    const bool amr_given = ReadRefinementRatios("amr", r.max_level, amr_ratio);
-    if (!ReadRefinementRatios(prefix, r.max_level, r.ref_ratio)) {
+    if (!own_given) {
         if (amr_given) {
             r.ref_ratio = amr_ratio;
         } else {

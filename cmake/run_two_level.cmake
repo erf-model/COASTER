@@ -98,7 +98,7 @@ function(_header_range _header _comp _out_min _out_max)
       set(_in_block FALSE)
     endif()
   endforeach()
-  if(NOT _mins OR NOT _maxs)
+  if("${_mins}" STREQUAL "" OR "${_maxs}" STREQUAL "")
     message(FATAL_ERROR "Could not read the ranges in ${_header}")
   endif()
   set(_lo "")
@@ -211,3 +211,5 @@ _expect_abort(regrid_remora "amr.regrid_int is 2. A coupled run keeps the grids"
 _expect_abort(short_ratio "amr.ref_ratio_vect has 3 values, but amr.max_level is 2"
   "amr.max_level=2" "amr.ref_ratio_vect=2" "2" "1")
 _expect_abort(zero_ratio "remora.ref_ratio has a ratio below 1" "remora.ref_ratio=0")
+_expect_abort(zero_ratio_one_level "amr.ref_ratio has a ratio below 1" "amr.max_level=0"
+  "amr.ref_ratio=0")

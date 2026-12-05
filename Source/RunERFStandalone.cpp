@@ -7,12 +7,22 @@ namespace coaster
 void*
 CreateERFSolver (const CoasterMBContainer& container)
 {
-    return CreateERFSolver(container.GetAtmRealBox(),
-                           container.GetAtmRefinement().max_level,
-                           container.GetAtmNCell(),
-                           container.GetCoord(),
-                           container.GetAtmRefinement().ref_ratio,
-                           container.GetIsPeriodic());
+    void* erf_handle = CreateERFSolver(container.GetAtmRealBox(),
+                                       container.GetAtmRefinement().max_level,
+                                       container.GetAtmNCell(),
+                                       container.GetCoord(),
+                                       container.GetAtmRefinement().ref_ratio,
+                                       container.GetIsPeriodic());
+
+    // A nest init file that starts after the run makes or remakes its level when it starts,
+    // whatever erf.regrid_int is, and the driver keeps the grids made at initialization
+    const ERF* erf = static_cast<const ERF*>(erf_handle);
+    const std::string delayed = erf->delayed_nest_file(1, erf->maxLevel());
+    if (!delayed.empty()) {
+        amrex::Abort("A coupled run keeps the grids made at initialization, but " + delayed +
+                     ". Start every nest at the start of the run.");
+    }
+    return erf_handle;
 }
 
 void*

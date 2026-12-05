@@ -138,7 +138,10 @@ Where the finer levels go is set by each solver's own refinement controls
 are made at initialization and kept. While a solver has more than one level,
 the driver stops if its regrid interval, ``erf.regrid_int`` (ERF) or
 ``amr.regrid_int`` (REMORA), is positive, and sets it to -1 if it is not
-given (REMORA would otherwise regrid every 2 steps).
+given (REMORA would otherwise regrid every 2 steps). ERF nests read from
+initialization files must all start at the start of the run, since a later one
+would make its level when it starts. Coupled to WW3, ERF runs on one level, and
+a positive ``erf.max_level`` stops the run.
 
 The fields are exchanged on level 0 of each solver:
 
