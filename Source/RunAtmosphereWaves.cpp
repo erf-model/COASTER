@@ -2,6 +2,7 @@
 #include "CoasterWaveCoupler.H"
 #include "CoupledCadence.H"
 #include "ERFTopology.H"
+#include "SolverRefinement.H"
 #include "StandaloneSolverRuns.H"
 
 #include <AMReX_IntVect.H>
@@ -63,7 +64,13 @@ RunAtmosphereWaves (int driver_verbose)
     const ERFTopology topo = ReadERFTopology();
     const amrex::RealBox atm_rb(topo.lo.data(), topo.hi.data());
 
-    // The wave fields reach level 0 only
+    // The wave fields reach level 0 only, so ERF runs on one level
+    const SolverRefinement erf_refinement = ReadSolverRefinement("erf");
+    if (erf_refinement.max_level > 0) {
+        amrex::Abort("The ERF-WW3 coupling runs ERF on one level, but erf.max_level (or "
+                     "amr.max_level) is " + std::to_string(erf_refinement.max_level) +
+                     ". Set erf.max_level = 0.");
+    }
     const int max_level = 0;
     const int coord = 0;
     const amrex::Vector<amrex::IntVect> ref_ratio(1, amrex::IntVect(2));

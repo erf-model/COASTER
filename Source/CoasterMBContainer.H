@@ -2,6 +2,7 @@
 #define COASTER_MULTIBLOCK_CONTAINER_H_
 
 #include "CoasterCouplingContract.H"
+#include "SolverRefinement.H"
 
 #include <AMReX_BoxArray.H>
 #include <AMReX_DistributionMapping.H>
@@ -71,9 +72,9 @@ public:
                                   const amrex::Vector<int>& n_cell_atm,
                                   const amrex::RealBox& ocn_rb,
                                   const amrex::Vector<int>& n_cell_ocn,
-                                  int max_level,
+                                  const SolverRefinement& atm_refinement,
+                                  const SolverRefinement& ocn_refinement,
                                   int coord,
-                                  const amrex::Vector<amrex::IntVect>& ref_ratio,
                                   const amrex::Array<int,AMREX_SPACEDIM>& is_periodic,
                                   amrex::Real erf_dt,
                                   amrex::Real ocean_dt,
@@ -103,9 +104,9 @@ public:
     const amrex::Vector<int>& GetAtmNCell () const { return m_atm_n_cell; }
     const amrex::RealBox& GetOcnRealBox () const { return m_ocn_rb; }
     const amrex::Vector<int>& GetOcnNCell () const { return m_ocn_n_cell; }
-    int GetMaxLevel () const { return m_max_level; }
+    const SolverRefinement& GetAtmRefinement () const { return m_atm_refinement; }
+    const SolverRefinement& GetOcnRefinement () const { return m_ocn_refinement; }
     int GetCoord () const { return m_coord; }
-    const amrex::Vector<amrex::IntVect>& GetRefRatio () const { return m_ref_ratio; }
     const amrex::Array<int,AMREX_SPACEDIM>& GetIsPeriodic () const { return m_is_periodic; }
 
     // Accessors for remap weight and index MultiFabs
@@ -251,9 +252,9 @@ private:
     amrex::Vector<int> m_atm_n_cell;
     amrex::RealBox m_ocn_rb;
     amrex::Vector<int> m_ocn_n_cell;
-    int m_max_level;
+    SolverRefinement m_atm_refinement;
+    SolverRefinement m_ocn_refinement;
     int m_coord;
-    amrex::Vector<amrex::IntVect> m_ref_ratio;
     amrex::Array<int,AMREX_SPACEDIM> m_is_periodic;
 
     // Interface slab (z=0 plane, derived from atm horizontal extent)
