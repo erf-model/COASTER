@@ -1,12 +1,15 @@
 # Two-level coupled Upwelling runs: a refined patch in both ERF and REMORA, made at
-# initialization and kept. Three checks:
+# initialization and kept. The checks:
 #
 # 1. ERF's level 1 uses the coupled SST. A two-way and a one-way run differ in level 1's
 #    surface temperature by about as much as they do on level 0; were level 1 left on the
 #    deck's fixed SST, the two runs would agree there.
-# 2. REMORA's level 1 receives the flux contract's fluxes: its surface heat flux is the
-#    driver's, not zero.
-# 3. Regridding is refused while a solver has more than one level.
+# 2. REMORA's level 1 receives the flux contract's fluxes: its surface heat and salt fluxes
+#    are not zero, and its salt flux lies within level 0's.
+# 3. Regridding is refused while a solver has more than one level, and REMORA's default
+#    of regridding every 2 steps is turned off.
+# 4. The refinement ratios: amr.ref_ratio is used in x and y, and a short
+#    amr.ref_ratio_vect stops the run with a message naming the solver's key.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG)
   if(NOT DEFINED ${_var})
@@ -58,6 +61,9 @@ function(_run_case _tag _deck _expect_success _out_log)
   if(_expect_success AND NOT _result EQUAL 0)
     file(READ "${_log}" _contents)
     message(FATAL_ERROR "Run '${_tag}' failed with exit code ${_result}\n${_contents}")
+  elseif(NOT _expect_success AND _result EQUAL 0)
+    file(READ "${_log}" _contents)
+    message(FATAL_ERROR "Run '${_tag}' was expected to stop but finished\n${_contents}")
   endif()
   set(${_out_log} "${_log}" PARENT_SCOPE)
 endfunction()
@@ -136,24 +142,67 @@ else()
                       "deck cannot show whether level 1 is coupled.")
 endif()
 
+# The default regrid interval was turned off: REMORA prints a note when its default regrids
+foreach(_tag twoway oneway)
+  file(READ "${_work_dir}/${_tag}/run.log" _contents)
+  if(_contents MATCHES "regrids every")
+    message(FATAL_ERROR "Run '${_tag}' left REMORA's default amr.regrid_int on:\n${_contents}")
+  endif()
+endforeach()
+
 # 2. Flux-contract fluxes on REMORA's level 1. The 2D rho fields are plotted in the order
-#    h, stflux_temp, lrflux, lhflux, srflux, shflux (Exec/Upwelling/inputs_REMORA).
-_run_case(flux inputs_twoway TRUE _log "driver.atm2ocn_mode=flux")
-set(_h "${_work_dir}/flux/remoraplt00002/Level_1/rho2d_H")
-if(NOT EXISTS "${_h}")
-  message(FATAL_ERROR "Missing ${_h}: the run wrote no level-1 surface fields")
-endif()
-foreach(_comp 1 3 5)
-  _header_range("${_h}" ${_comp} _lo _hi)
+#    h, stflux_temp, stflux_salt, lrflux, lhflux, srflux, shflux. The ratio is given as
+#    amr.ref_ratio, which must become 2 2 1 for both solvers.
+_run_case(flux inputs_twoway TRUE _log "driver.atm2ocn_mode=flux" "amr.ref_ratio=2"
+  "remora.plot_vars_2d=h" "sustr" "svstr" "stflux_temp" "stflux_salt" "srflux" "shflux"
+  "lrflux" "lhflux")
+file(READ "${_log}" _contents)
+foreach(_solver ERF REMORA)
+  if(NOT _contents MATCHES "Coupled refinement: ${_solver} max_level=1 ref_ratio\\[0\\]=\\(2,2,1\\)")
+    message(FATAL_ERROR "amr.ref_ratio=2 did not give ${_solver} a ratio of 2 2 1:\n${_contents}")
+  endif()
+endforeach()
+foreach(_lev 0 1)
+  set(_h_${_lev} "${_work_dir}/flux/remoraplt00002/Level_${_lev}/rho2d_H")
+  if(NOT EXISTS "${_h_${_lev}}")
+    message(FATAL_ERROR "Missing ${_h_${_lev}}: the run wrote no level-${_lev} surface fields")
+  endif()
+endforeach()
+foreach(_comp 1 2 4 6)
+  _header_range("${_h_1}" ${_comp} _lo _hi)
   if(_lo EQUAL 0 AND _hi EQUAL 0)
     message(FATAL_ERROR "REMORA level 1 surface flux component ${_comp} is zero everywhere: "
                         "the driver's fluxes did not reach level 1.")
   endif()
 endforeach()
-
-# 3. No regridding with more than one level
-_run_case(regrid inputs_twoway FALSE _log "driver.atm2ocn_mode=state" "erf.regrid_int=2")
-file(READ "${_log}" _contents)
-if(NOT _contents MATCHES "A coupled run keeps the grids made at initialization")
-  message(FATAL_ERROR "A two-level run with erf.regrid_int=2 was not refused:\n${_contents}")
+# Level 1 is interpolated from level 0 and masked, so its salt flux lies within level 0's
+# range widened to 0
+_header_range("${_h_0}" 2 _lo0 _hi0)
+_header_range("${_h_1}" 2 _lo1 _hi1)
+message(STATUS "stflux_salt level 0: [${_lo0}, ${_hi0}], level 1: [${_lo1}, ${_hi1}]")
+if(_lo0 GREATER 0)
+  set(_lo0 0)
 endif()
+if(_hi0 LESS 0)
+  set(_hi0 0)
+endif()
+if(_lo1 LESS _lo0 OR _hi1 GREATER _hi0)
+  message(FATAL_ERROR "REMORA level 1 salt flux [${_lo1}, ${_hi1}] lies outside level 0's "
+                      "[${_lo0}, ${_hi0}]: level 1 is not filled from level 0's salt flux.")
+endif()
+
+# 3 and 4. Inputs that must stop the run at startup, with the message each must print. No
+# backtrace is written: making one takes over a minute.
+function(_expect_abort _tag _message)
+  _run_case(${_tag} inputs_twoway FALSE _log "driver.atm2ocn_mode=state"
+    "amrex.signal_handling=0" ${ARGN})
+  file(READ "${_log}" _contents)
+  if(NOT _contents MATCHES "${_message}")
+    message(FATAL_ERROR "Run '${_tag}' (${ARGN}) did not print '${_message}':\n${_contents}")
+  endif()
+endfunction()
+_expect_abort(regrid_erf "erf.regrid_int is 2. A coupled run keeps the grids" "erf.regrid_int=2")
+_expect_abort(regrid_remora "amr.regrid_int is 2. A coupled run keeps the grids"
+  "amr.regrid_int=2")
+_expect_abort(short_ratio "amr.ref_ratio_vect has 3 values, but amr.max_level is 2"
+  "amr.max_level=2" "amr.ref_ratio_vect=2" "2" "1")

@@ -122,11 +122,23 @@ the refinement ratios for each solver and passes them to it:
      - Refinement ratio in x, y and z between each level and the next, three
        values per level. Levels past the last ratio given use that ratio.
        REMORA's z ratio must be 1.
+   * - ``erf.ref_ratio``, ``remora.ref_ratio``
+     - ``amr.ref_ratio``
+     - Refinement ratio in x and y between each level and the next, one value
+       per level, with 1 in z. Levels past the last ratio given use that
+       ratio. Give either this or ``ref_ratio_vect`` in one namespace, not
+       both. A solver's own key, either form, wins over the ``amr.`` keys.
+
+AMReX also reads ``amr.ref_ratio_vect`` for each solver and needs three values
+for every level of it, so a shorter ``amr.ref_ratio_vect`` stops the run; give
+a shorter list as ``erf.ref_ratio_vect`` or ``remora.ref_ratio_vect`` instead.
 
 Where the finer levels go is set by each solver's own refinement controls
 (``erf.refinement_indicators``, ``remora.refinement_indicators``). The grids
-are made at initialization and kept: with more than one level, the driver
-stops if ``erf.regrid_int`` (ERF) or ``amr.regrid_int`` (REMORA) is positive.
+are made at initialization and kept. While a solver has more than one level,
+the driver stops if its regrid interval, ``erf.regrid_int`` (ERF) or
+``amr.regrid_int`` (REMORA), is positive, and sets it to -1 if it is not
+given (REMORA would otherwise regrid every 2 steps).
 
 The fields are exchanged on level 0 of each solver:
 

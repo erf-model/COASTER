@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <utility>
 
 std::string inputs_name;
 
@@ -562,8 +563,15 @@ main (int argc, char* argv[])
 
         const coaster::SolverRefinement atm_refinement = coaster::ReadSolverRefinement("erf");
         const coaster::SolverRefinement ocn_refinement = coaster::ReadSolverRefinement("remora");
-        amrex::Print() << "Coupled refinement: ERF max_level=" << atm_refinement.max_level
-                       << " REMORA max_level=" << ocn_refinement.max_level << "\n";
+        for (const auto& [name, refinement] : {std::pair{"ERF", &atm_refinement},
+                                               std::pair{"REMORA", &ocn_refinement}}) {
+            amrex::Print() << "Coupled refinement: " << name << " max_level="
+                           << refinement->max_level;
+            for (int lev = 0; lev < refinement->max_level; ++lev) {
+                amrex::Print() << " ref_ratio[" << lev << "]=" << refinement->ref_ratio[lev];
+            }
+            amrex::Print() << "\n";
+        }
         int coord = 0;
         AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
             atm_is_periodic[0] == ocn_is_periodic[0] &&
