@@ -166,6 +166,37 @@ messages, with the tag used when COASTER is the first or the second program:
 These are the tags ERF's own MPMD exchange used, so the WW3 fork works with
 either. Both programs end at a barrier on ``MPI_COMM_WORLD``.
 
+.. _sec:WW3ERFInterface:
+
+ERF's side
+----------
+
+ERF keeps the atmosphere side of the coupling: the wave fields on level 0 and
+the surface layer that reads them. COASTER reaches it through four ``ERF``
+member functions, which ``Source/RunERFStandalone.cpp`` wraps as
+``ERFEnableWaveCoupling``, ``ERFGetWaveForcingWind``, ``ERFSetWaveFields``
+and ``ERFGetWaveFields``:
+
+- ``EnableDriverWaveCoupling()``, called before ``InitData()``, has ERF
+  allocate the level-0 wave height and wavelength. They hold zero until the
+  first ``SetWaveFields``.
+- ``GetWaveForcingWind(speed, dir)`` defines ``speed`` and ``dir`` on ERF's
+  level-0 2D layout and fills them with the wind of `The exchange`_:
+  :math:`U_{wind}` and :math:`\theta` at the cell centers of the highest cell
+  whose center is at or below 10 m. The grid must have a uniform
+  :math:`\Delta z`.
+- ``SetWaveFields(hs, lwave)`` copies the wave height and wavelength into
+  level 0 from any 2D layout whose boxes cover the level-0 domain, a single
+  box on one rank for instance.
+- ``GetWaveFields(hs, lwave)`` returns the level-0 fields the surface layer
+  reads.
+
+ERF's surface layer computes the sea roughness from these fields when the
+deck sets ``erf.most.roughness_type_sea = wave_coupled``. ERF does not change
+its land mask from them (`The land mask`_). Refined levels get no wave fields,
+so a run with ``wave_coupled`` stops at the first refined level that has a
+surface layer, as does any run with ``wave_coupled`` and no wave model.
+
 .. _sec:WW3LandMask:
 
 The land mask
