@@ -121,7 +121,7 @@ the refinement ratios for each solver and passes them to it:
      - ``amr.ref_ratio_vect``, else ``2 2 1``
      - Refinement ratio in x, y and z between each level and the next, three
        values per level. Levels past the last ratio given use that ratio.
-       REMORA's z ratio must be 1.
+       Each ratio must be at least 1, and REMORA's z ratio must be 1.
    * - ``erf.ref_ratio``, ``remora.ref_ratio``
      - ``amr.ref_ratio``
      - Refinement ratio in x and y between each level and the next, one value

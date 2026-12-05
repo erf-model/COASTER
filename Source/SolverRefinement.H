@@ -50,6 +50,12 @@ ReadRefinementRatios (const std::string& ns, int max_level, amrex::Vector<amrex:
     } else {
         return false;
     }
+    for (const auto& rr : given) {
+        if (rr.min() < 1) {
+            amrex::Abort(ns + (n_vect > 0 ? ".ref_ratio_vect" : ".ref_ratio") +
+                         " has a ratio below 1.");
+        }
+    }
     ratio.resize(max_level);
     for (int lev = 0; lev < max_level; ++lev) {
         ratio[lev] = given[std::min(lev, static_cast<int>(given.size()) - 1)];

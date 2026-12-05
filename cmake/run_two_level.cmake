@@ -9,7 +9,7 @@
 # 3. Regridding is refused while a solver has more than one level, and REMORA's default
 #    of regridding every 2 steps is turned off.
 # 4. The refinement ratios: amr.ref_ratio is used in x and y, and a short
-#    amr.ref_ratio_vect stops the run with a message naming the solver's key.
+#    amr.ref_ratio_vect or a ratio below 1 stops the run with a message naming the key.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG)
   if(NOT DEFINED ${_var})
@@ -52,9 +52,13 @@ function(_run_case _tag _deck _expect_success _out_log)
     file(COPY "${_work_dir}/${_fname}" DESTINATION "${_dir}")
   endforeach()
   set(_log "${_dir}/run.log")
+  set(_cmd "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" 2)
+  if(DEFINED MPIEXEC_PREFLAGS AND NOT "${MPIEXEC_PREFLAGS}" STREQUAL "")
+    separate_arguments(_mpiexec_preflags UNIX_COMMAND "${MPIEXEC_PREFLAGS}")
+    list(APPEND _cmd ${_mpiexec_preflags})
+  endif()
   execute_process(
-    COMMAND "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" 2 "${COASTER_EXE}" "${_deck}"
-            ${_common_args} ${ARGN}
+    COMMAND ${_cmd} "${COASTER_EXE}" "${_deck}" ${_common_args} ${ARGN}
     WORKING_DIRECTORY "${_dir}"
     OUTPUT_FILE "${_log}" ERROR_FILE "${_log}"
     RESULT_VARIABLE _result)
@@ -206,3 +210,4 @@ _expect_abort(regrid_remora "amr.regrid_int is 2. A coupled run keeps the grids"
   "amr.regrid_int=2")
 _expect_abort(short_ratio "amr.ref_ratio_vect has 3 values, but amr.max_level is 2"
   "amr.max_level=2" "amr.ref_ratio_vect=2" "2" "1")
+_expect_abort(zero_ratio "remora.ref_ratio has a ratio below 1" "remora.ref_ratio=0")
