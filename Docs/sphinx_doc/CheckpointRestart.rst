@@ -69,6 +69,10 @@ The driver reads the step, time step and time from each checkpoint's
   rebuilds only the checkpoint's levels, so the run continues on those (see
   :ref:`sec:MeshRefinement`).
 
+The checkpoints do not record the refinement ratios, so the driver cannot check
+them: restart with the ratios the checkpoint was written with. A different
+ratio places the finer levels' grids wrongly.
+
 If a checkpoint's time step differs from the one now configured, the driver
 warns and continues, as long as the checkpoint time still lines up with the
 configured cadence. It then prints the restored state:

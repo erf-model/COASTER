@@ -203,6 +203,14 @@ function(_coaster_compare_output _label _lhs _rhs)
       "${_coaster_compare_status_lines}"
       "  - ${_label}: FAILS"
       PARENT_SCOPE)
+  elseif(_label STREQUAL "ERF compare" OR _label STREQUAL "REMORA compare")
+    # Every case writes both solvers' plotfiles, so without them nothing was compared
+    set(_failure "Restart compare found neither plotfile for ${_label}: ${_lhs}, ${_rhs}")
+    set(_coaster_failed_compares "${_coaster_failed_compares}" "${_failure}" PARENT_SCOPE)
+    set(_coaster_compare_status_lines
+      "${_coaster_compare_status_lines}"
+      "  - ${_label}: FAILS (BOTH OUTPUTS ABSENT)"
+      PARENT_SCOPE)
   else()
     set(_coaster_compare_status_lines
       "${_coaster_compare_status_lines}"

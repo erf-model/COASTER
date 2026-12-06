@@ -71,14 +71,16 @@ struct RestartState
 // after initialization (it does not regrid). So a checkpoint with more levels than the
 // solver allows cannot be read, and one with fewer keeps the run at its own levels.
 void
-CheckRestartLevels (const std::string& solver, const std::string& prefix,
-                    const std::string& checkpoint, int checkpoint_finest_level,
-                    int max_level)
+CheckRestartLevels (const std::string& solver, const std::string& checkpoint,
+                    int checkpoint_finest_level, const coaster::SolverRefinement& refinement)
 {
+    const int max_level = refinement.max_level;
     if (checkpoint_finest_level > max_level) {
+        const std::string key = refinement.max_level_key.empty()
+                                    ? "amr.max_level" : refinement.max_level_key;
         amrex::Abort(checkpoint + " holds levels 0 to " + std::to_string(checkpoint_finest_level) +
                      ", but " + solver + "'s max_level is " + std::to_string(max_level) +
-                     ". Set " + prefix + ".max_level (or amr.max_level) to at least " +
+                     ". Set " + key + " to at least " +
                      std::to_string(checkpoint_finest_level) + ".");
     }
     if (checkpoint_finest_level < max_level) {
@@ -591,10 +593,10 @@ main (int argc, char* argv[])
         const coaster::SolverRefinement atm_refinement = coaster::ReadSolverRefinement("erf");
         const coaster::SolverRefinement ocn_refinement = coaster::ReadSolverRefinement("remora");
         if (restart_state.active) {
-            CheckRestartLevels("ERF", "erf", erf_restart_path, restart_state.erf_finest_level,
-                               atm_refinement.max_level);
-            CheckRestartLevels("REMORA", "remora", remora_restart_path,
-                               restart_state.remora_finest_level, ocn_refinement.max_level);
+            CheckRestartLevels("ERF", erf_restart_path, restart_state.erf_finest_level,
+                               atm_refinement);
+            CheckRestartLevels("REMORA", remora_restart_path, restart_state.remora_finest_level,
+                               ocn_refinement);
         }
         for (const auto& [name, refinement] : {std::pair{"ERF", &atm_refinement},
                                                std::pair{"REMORA", &ocn_refinement}}) {
