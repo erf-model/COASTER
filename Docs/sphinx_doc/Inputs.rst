@@ -99,6 +99,62 @@ When the two grids differ in horizontal extent or their cell counts are not in
 an integer ratio, the driver prints a ``coupled grids are non-conformal``
 warning and continues; the remap handles such grids.
 
+.. _sec:MeshRefinement:
+
+Mesh refinement
+---------------
+
+Each solver may refine its grid. The driver reads the number of levels and
+the refinement ratios for each solver and passes them to it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 18 50
+
+   * - Parameter
+     - Default
+     - Meaning
+   * - ``erf.max_level``, ``remora.max_level``
+     - ``amr.max_level``, else 0
+     - Finest level allowed in that solver.
+   * - ``erf.ref_ratio_vect``, ``remora.ref_ratio_vect``
+     - ``amr.ref_ratio_vect``, else ``2 2 1``
+     - Refinement ratio in x, y and z between each level and the next, three
+       values per level. Levels past the last ratio given use that ratio.
+       Each ratio must be at least 1, and REMORA's z ratio must be 1.
+   * - ``erf.ref_ratio``, ``remora.ref_ratio``
+     - ``amr.ref_ratio``
+     - Refinement ratio in x and y between each level and the next, one value
+       per level, with 1 in z. Levels past the last ratio given use that
+       ratio. Give either this or ``ref_ratio_vect`` in one namespace, not
+       both. A solver's own key, either form, wins over the ``amr.`` keys.
+
+AMReX also reads ``amr.ref_ratio_vect`` for each solver and needs three values
+for every level of it, so a shorter ``amr.ref_ratio_vect`` stops the run; give
+a shorter list as ``erf.ref_ratio_vect`` or ``remora.ref_ratio_vect`` instead.
+
+Where the finer levels go is set by each solver's own refinement controls
+(``erf.refinement_indicators``, ``remora.refinement_indicators``). The grids
+are made at initialization and kept. While a solver has more than one level,
+the driver stops if its regrid interval, ``erf.regrid_int`` (ERF) or
+``amr.regrid_int`` (REMORA), is positive, and sets it to -1 if it is not
+given (REMORA would otherwise regrid every 2 steps). ERF nests read from
+initialization files must all start at the start of the run, since a later one
+would make its level when it starts. Coupled to WW3, ERF runs on one level, and
+a positive ``erf.max_level`` stops the run.
+
+The fields are exchanged on level 0 of each solver:
+
+* Before sending, each solver averages its finer levels down onto level 0, so
+  level 0 holds the mean of the finer level under it. In the flux contract
+  ERF also averages its surface stress, heat fluxes and evaporation down.
+  Its radiative fluxes are computed on level 0 only.
+* After receiving, REMORA fills each field the driver supplied on its finer
+  levels by interpolation from the level below, as it fills NetCDF surface
+  forcing. In the flux contract the stress and tracer fluxes are then masked
+  with each level's own land mask. ERF gives each cell of a finer level the
+  SST, surface current and coverage of the level-0 cell it lies in.
+
 .. _sec:DriverParameters:
 
 Driver parameters

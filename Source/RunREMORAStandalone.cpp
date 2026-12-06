@@ -11,10 +11,10 @@ CreateREMORASolver (const CoasterMBContainer& container)
 {
     return static_cast<void*>(new REMORA(
         container.GetOcnRealBox(),
-        container.GetMaxLevel(),
+        container.GetOcnRefinement().max_level,
         container.GetOcnNCell(),
         container.GetCoord(),
-        container.GetRefRatio(),
+        container.GetOcnRefinement().ref_ratio,
         container.GetIsPeriodic(),
         "remora"));
 }
