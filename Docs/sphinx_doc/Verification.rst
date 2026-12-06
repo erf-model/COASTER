@@ -27,6 +27,8 @@ Restart
 
 Each test runs the same case uninterrupted and from a restart, across
 direction, contract, cadence and time-averaging options, and compares the two.
+``reproducer_restart_two_level_state`` and ``reproducer_restart_two_level_flux``
+do so with a refined patch in both solvers, and compare every level.
 
 Coverage
 --------

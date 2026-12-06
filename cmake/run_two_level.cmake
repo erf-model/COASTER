@@ -15,6 +15,9 @@
 #    level 1 has taken three steps per level-0 step and ends at level 0's time. The fluxes
 #    are averaged over the exchange, and REMORA's level 1 receives the average: its heat
 #    fluxes are not zero and lie within level 0's.
+# 6. A restart from a two-level checkpoint with fewer levels allowed stops with a message
+#    naming the key, instead of failing inside ERF while reading the checkpoint. A restart
+#    from a one-level checkpoint with more levels allowed warns, and runs on one level.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG)
   if(NOT DEFINED ${_var})
@@ -289,3 +292,31 @@ _expect_abort(short_ratio "amr.ref_ratio_vect has 3 values, but amr.max_level is
 _expect_abort(zero_ratio "remora.ref_ratio has a ratio below 1" "remora.ref_ratio=0")
 _expect_abort(zero_ratio_one_level "amr.ref_ratio has a ratio below 1" "amr.max_level=0"
   "amr.ref_ratio=0")
+
+# 6. The timing run (check 5) wrote two-level checkpoints
+_expect_abort(restart_fewer_levels
+  "erfchk00010 holds levels 0 to 1, but ERF's max_level is 0. Set amr.max_level"
+  "amr.max_level=0" "erf.restart=${_work_dir}/timing/erfchk00010"
+  "remora.restart=${_work_dir}/timing/remorachk00002" "remora.fixed_dt=5"
+  "driver.exchange_interval=10")
+
+# A one-level checkpoint, restarted with the two-level settings
+_run_case(one_level_cold inputs_twoway TRUE _log "driver.atm2ocn_mode=state" "amr.max_level=0"
+  "max_step=1" "erf.check_int=10" "remora.check_int=1" "remora.plot_int=-1")
+_run_case(restart_more_levels inputs_twoway TRUE _log "driver.atm2ocn_mode=state"
+  "erf.restart=${_work_dir}/one_level_cold/erfchk00010"
+  "remora.restart=${_work_dir}/one_level_cold/remorachk00001")
+file(READ "${_log}" _contents)
+foreach(_solver ERF REMORA)
+  if(NOT _contents MATCHES "holds levels 0 to 0 and ${_solver}'s max_level is 1")
+    message(FATAL_ERROR "The restart from a one-level checkpoint gave no ${_solver} warning:\n"
+                        "${_contents}")
+  endif()
+endforeach()
+set(_plt "${_work_dir}/restart_more_levels/remoraplt00002")
+if(NOT EXISTS "${_plt}/Level_0")
+  message(FATAL_ERROR "Missing ${_plt}: the restarted run wrote no REMORA plotfile")
+endif()
+if(EXISTS "${_plt}/Level_1" OR EXISTS "${_work_dir}/restart_more_levels/tsurf00020/Level_1")
+  message(FATAL_ERROR "The restart from a one-level checkpoint made a level 1")
+endif()

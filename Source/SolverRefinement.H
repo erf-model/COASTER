@@ -16,6 +16,8 @@ namespace coaster
 struct SolverRefinement {
     int max_level = 0;
     amrex::Vector<amrex::IntVect> ref_ratio;
+    // The key max_level came from, for messages: <prefix>.max_level, or amr.max_level
+    std::string max_level_key;
 };
 
 // Reads the refinement ratios given in one namespace, as ref_ratio_vect (x, y and z for each
@@ -81,6 +83,7 @@ ReadSolverRefinement (const std::string& prefix)
     if (!pp.query("max_level", r.max_level) && pp_amr.query("max_level", r.max_level)) {
         max_level_key = "amr.max_level";
     }
+    r.max_level_key = max_level_key;
     if (r.max_level < 0) {
         amrex::Abort(max_level_key + " must be 0 or more.");
     }
