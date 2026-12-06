@@ -10,6 +10,11 @@
 #    of regridding every 2 steps is turned off.
 # 4. The refinement ratios: amr.ref_ratio is used in x and y, and a short
 #    amr.ref_ratio_vect or a ratio below 1 stops the run with a message naming the key.
+# 5. The finer levels keep time with level 0: with two ocean steps and ten atmosphere steps
+#    per exchange and a time ratio of 3 that differs from the spatial ratio, each solver's
+#    level 1 has taken three steps per level-0 step and ends at level 0's time. The fluxes
+#    are averaged over the exchange, and REMORA's level 1 receives the average: its heat
+#    fluxes are not zero and lie within level 0's.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG)
   if(NOT DEFINED ${_var})
@@ -117,6 +122,28 @@ function(_header_range _header _comp _out_min _out_max)
   set(${_out_max} "${_hi}" PARENT_SCOPE)
 endfunction()
 
+# Fails unless component _comp of level 1 is not zero everywhere and lies within level 0's
+# range widened to 0: level 1 is filled from level 0 by interpolation, then masked
+function(_check_within_level0 _h0 _h1 _comp _name)
+  _header_range("${_h0}" ${_comp} _lo0 _hi0)
+  _header_range("${_h1}" ${_comp} _lo1 _hi1)
+  message(STATUS "${_name} level 0: [${_lo0}, ${_hi0}], level 1: [${_lo1}, ${_hi1}]")
+  if(_lo1 EQUAL 0 AND _hi1 EQUAL 0)
+    message(FATAL_ERROR "REMORA level 1 ${_name} is zero everywhere: the driver's fluxes "
+                        "did not reach level 1.")
+  endif()
+  if(_lo0 GREATER 0)
+    set(_lo0 0)
+  endif()
+  if(_hi0 LESS 0)
+    set(_hi0 0)
+  endif()
+  if(_lo1 LESS _lo0 OR _hi1 GREATER _hi0)
+    message(FATAL_ERROR "REMORA level 1 ${_name} [${_lo1}, ${_hi1}] lies outside level 0's "
+                        "[${_lo0}, ${_hi0}]: level 1 is not filled from level 0's.")
+  endif()
+endfunction()
+
 # 1. Coupled SST on ERF's level 1
 _run_case(twoway inputs_twoway TRUE _log "driver.atm2ocn_mode=state")
 _run_case(oneway inputs_oneway TRUE _log "driver.atm2ocn_mode=state")
@@ -181,19 +208,68 @@ foreach(_comp 1 2 4 6)
 endforeach()
 # Level 1 is interpolated from level 0 and masked, so its salt flux lies within level 0's
 # range widened to 0
-_header_range("${_h_0}" 2 _lo0 _hi0)
-_header_range("${_h_1}" 2 _lo1 _hi1)
-message(STATUS "stflux_salt level 0: [${_lo0}, ${_hi0}], level 1: [${_lo1}, ${_hi1}]")
-if(_lo0 GREATER 0)
-  set(_lo0 0)
-endif()
-if(_hi0 LESS 0)
-  set(_hi0 0)
-endif()
-if(_lo1 LESS _lo0 OR _hi1 GREATER _hi0)
-  message(FATAL_ERROR "REMORA level 1 salt flux [${_lo1}, ${_hi1}] lies outside level 0's "
-                      "[${_lo0}, ${_hi0}]: level 1 is not filled from level 0's salt flux.")
-endif()
+_check_within_level0("${_h_0}" "${_h_1}" 2 "salt flux")
+
+# 5. Level 1 keeps time with level 0. A checkpoint header lists istep, dt and t_new of each
+#    level on three lines that end just before the first box array, which starts with "(".
+function(_checkpoint_times _header _out_istep _out_tnew)
+  file(STRINGS "${_header}" _lines)
+  set(_prev2 "")
+  set(_prev1 "")
+  set(_prev0 "")
+  foreach(_line IN LISTS _lines)
+    if(_line MATCHES "^\\(")
+      break()
+    endif()
+    set(_prev2 "${_prev1}")
+    set(_prev1 "${_prev0}")
+    set(_prev0 "${_line}")
+  endforeach()
+  string(STRIP "${_prev2}" _prev2)
+  string(STRIP "${_prev0}" _prev0)
+  string(REPLACE " " ";" _istep "${_prev2}")
+  string(REPLACE " " ";" _tnew "${_prev0}")
+  set(${_out_istep} "${_istep}" PARENT_SCOPE)
+  set(${_out_tnew} "${_tnew}" PARENT_SCOPE)
+endfunction()
+
+_run_case(timing inputs_twoway TRUE _log "driver.atm2ocn_mode=flux"
+  "driver.time_average_atm2ocn_flux=1" "driver.exchange_interval=10" "remora.fixed_dt=5"
+  "max_step=2" "erf.dt_ref_ratio=3" "remora.dt_ref_ratio=3"
+  "erf.check_int=10" "remora.check_int=2" "remora.plot_int=2"
+  "remora.plot_vars_2d=h" "stflux_temp" "shflux")
+foreach(_case "erf;erfchk00010;10" "remora;remorachk00002;2")
+  list(GET _case 0 _solver)
+  list(GET _case 1 _chk)
+  list(GET _case 2 _steps)
+  set(_h "${_work_dir}/timing/${_chk}/Header")
+  if(NOT EXISTS "${_h}")
+    message(FATAL_ERROR "Missing ${_h}: the timing run wrote no ${_solver} checkpoint")
+  endif()
+  _checkpoint_times("${_h}" _istep _tnew)
+  message(STATUS "${_solver} istep per level: ${_istep}; t_new per level: ${_tnew}")
+  list(GET _istep 0 _i0)
+  list(GET _istep 1 _i1)
+  list(GET _tnew 0 _t0)
+  list(GET _tnew 1 _t1)
+  math(EXPR _i1_want "3 * ${_steps}")
+  if(NOT _i0 EQUAL _steps OR NOT _i1 EQUAL _i1_want)
+    message(FATAL_ERROR "${_solver} took ${_i0} level-0 and ${_i1} level-1 steps; expected "
+                        "${_steps} and ${_i1_want}.")
+  endif()
+  if(NOT _t0 STREQUAL _t1)
+    message(FATAL_ERROR "${_solver} level 1 ends at t = ${_t1}, level 0 at t = ${_t0}.")
+  endif()
+endforeach()
+# The 2D rho fields are plotted in the order h, stflux_temp, shflux
+foreach(_lev 0 1)
+  set(_t_${_lev} "${_work_dir}/timing/remoraplt00002/Level_${_lev}/rho2d_H")
+  if(NOT EXISTS "${_t_${_lev}}")
+    message(FATAL_ERROR "Missing ${_t_${_lev}}: the timing run wrote no level-${_lev} fluxes")
+  endif()
+endforeach()
+_check_within_level0("${_t_0}" "${_t_1}" 1 "averaged heat flux (stflux_temp)")
+_check_within_level0("${_t_0}" "${_t_1}" 2 "averaged sensible heat flux")
 
 # 3 and 4. Inputs that must stop the run at startup, with the message each must print. No
 # backtrace is written: making one takes over a minute.
