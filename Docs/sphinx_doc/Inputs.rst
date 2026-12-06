@@ -146,7 +146,8 @@ a positive ``erf.max_level`` stops the run.
 ``erf.fixed_dt`` and ``remora.fixed_dt`` are level 0's time steps, and the
 driver steps each solver one level-0 step at a time. Within that step each
 finer level takes as many steps as its time ratio: ``erf.dt_ref_ratio`` or
-``remora.dt_ref_ratio``, by default the spatial ratio. With
+``remora.dt_ref_ratio``, by default the largest of the level's spatial
+ratios. With
 ``remora.do_substep = 0``, REMORA's levels all take level 0's step together.
 Either way every level ends each level-0 step at the same time, so the exchange
 interval needs to be a multiple of level 0's step only.
