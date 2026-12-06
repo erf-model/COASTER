@@ -727,6 +727,49 @@ elseif(COASTER_ENABLE_TESTS)
         )
       endforeach()
     endforeach()
+
+    # A refined patch in both solvers: the restarted run must match the cold run on every
+    # level. The flux case also averages the fluxes over the exchange and steps level 1
+    # three times per level-0 step.
+    set(_coaster_two_level_args
+      "amr.max_level=1" "amr.n_error_buf=0"
+      "erf.refinement_indicators=box1" "erf.box1.max_level=1"
+      "erf.box1.in_box_lo=10000 4000" "erf.box1.in_box_hi=30000 16000"
+      "remora.refinement_indicators=box1" "remora.box1.max_level=1"
+      "remora.box1.in_box_lo=10000 4000" "remora.box1.in_box_hi=30000 16000")
+    foreach(_atm2ocn_mode state flux)
+      if(_atm2ocn_mode STREQUAL "flux")
+        set(_mode_args "driver.time_average_atm2ocn_flux=1" "erf.dt_ref_ratio=3"
+                       "remora.dt_ref_ratio=3")
+      else()
+        set(_mode_args)
+      endif()
+      coaster_add_restart_test(
+        reproducer_restart_two_level_${_atm2ocn_mode}
+        Exec/Upwelling/inputs_twoway
+        restart_two_level_${_atm2ocn_mode}
+        ERF_RESTART_SUFFIX 00010
+        REMORA_RESTART_SUFFIX 00001
+        ERF_COMPARE_SUFFIX 00020
+        REMORA_COMPARE_SUFFIX 00002
+        EXCHANGE_COMPARE_SUFFIX 00001
+        ERF_PLOT_INT 10
+        ERF_CHECK_INT 10
+        REMORA_PLOT_INT 1
+        REMORA_CHECK_INT 1
+        EXCHANGE_PLOT_INT 1
+        RUNTIME_ARGS
+          "driver.atm2ocn_mode=${_atm2ocn_mode}"
+          "erf.fixed_dt=1"
+          "remora.fixed_dt=10"
+          "remora.ndtfast=1"
+          "max_step=2"
+          ${_mode_args}
+          ${_coaster_two_level_args}
+      )
+      set_property(TEST reproducer_restart_two_level_${_atm2ocn_mode} APPEND PROPERTY
+                   LABELS "amr")
+    endforeach()
   else()
     message(STATUS
       "Skipping top-level restart reproducer test registration because "

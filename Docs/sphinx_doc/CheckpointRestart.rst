@@ -64,6 +64,10 @@ The driver reads the step, time step and time from each checkpoint's
   clock offset from REMORA's time;
 * that time is a whole number of the configured ERF and REMORA time steps,
   and falls on an exchange boundary.
+* each checkpoint holds no more levels than its solver's ``max_level``
+  allows. A checkpoint with fewer levels gets a warning instead: the restart
+  rebuilds only the checkpoint's levels, so the run continues on those (see
+  :ref:`sec:MeshRefinement`).
 
 If a checkpoint's time step differs from the one now configured, the driver
 warns and continues, as long as the checkpoint time still lines up with the

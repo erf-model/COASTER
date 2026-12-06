@@ -152,6 +152,12 @@ ratios. With
 Either way every level ends each level-0 step at the same time, so the exchange
 interval needs to be a multiple of level 0's step only.
 
+A restart rebuilds each solver's levels from its checkpoint and continues as
+the run would have. Since a coupled run makes no levels after initialization,
+the restart keeps the checkpoint's levels: a checkpoint with more levels than
+the solver's ``max_level`` stops the run, and one with fewer levels gets a
+warning and runs on those. See :ref:`CheckpointRestart`.
+
 The fields are exchanged on level 0 of each solver:
 
 * Before sending, each solver averages its finer levels down onto level 0, so

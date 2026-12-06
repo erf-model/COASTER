@@ -63,7 +63,32 @@ struct RestartState
     long long atm_tick = 0;
     int completed_ocean_steps = 0;
     amrex::Real restored_time = amrex::Real(0.0);
+    int erf_finest_level = 0;
+    int remora_finest_level = 0;
 };
+
+// A restart rebuilds the levels its checkpoint holds, and a coupled run makes no new ones
+// after initialization (it does not regrid). So a checkpoint with more levels than the
+// solver allows cannot be read, and one with fewer keeps the run at its own levels.
+void
+CheckRestartLevels (const std::string& solver, const std::string& prefix,
+                    const std::string& checkpoint, int checkpoint_finest_level,
+                    int max_level)
+{
+    if (checkpoint_finest_level > max_level) {
+        amrex::Abort(checkpoint + " holds levels 0 to " + std::to_string(checkpoint_finest_level) +
+                     ", but " + solver + "'s max_level is " + std::to_string(max_level) +
+                     ". Set " + prefix + ".max_level (or amr.max_level) to at least " +
+                     std::to_string(checkpoint_finest_level) + ".");
+    }
+    if (checkpoint_finest_level < max_level) {
+        amrex::Print() << "WARNING: " << checkpoint << " holds levels 0 to "
+                       << checkpoint_finest_level << " and " << solver << "'s max_level is "
+                       << max_level << ". A coupled restart makes no levels the checkpoint "
+                       << "lacks, so " << solver << " keeps levels 0 to "
+                       << checkpoint_finest_level << ".\n";
+    }
+}
 
 bool
 NearlyEqual (amrex::Real lhs, amrex::Real rhs,
@@ -156,6 +181,8 @@ BuildRestartState (const coaster::restart::CheckpointHeaderMetadata& erf_meta,
     state.atm_tick = restored_atm_tick;
     state.completed_ocean_steps = static_cast<int>(restored_ocean_tick);
     state.restored_time = erf_meta.time;
+    state.erf_finest_level = erf_meta.finest_level;
+    state.remora_finest_level = rem_meta.finest_level;
     return state;
 }
 }
@@ -563,6 +590,12 @@ main (int argc, char* argv[])
 
         const coaster::SolverRefinement atm_refinement = coaster::ReadSolverRefinement("erf");
         const coaster::SolverRefinement ocn_refinement = coaster::ReadSolverRefinement("remora");
+        if (restart_state.active) {
+            CheckRestartLevels("ERF", "erf", erf_restart_path, restart_state.erf_finest_level,
+                               atm_refinement.max_level);
+            CheckRestartLevels("REMORA", "remora", remora_restart_path,
+                               restart_state.remora_finest_level, ocn_refinement.max_level);
+        }
         for (const auto& [name, refinement] : {std::pair{"ERF", &atm_refinement},
                                                std::pair{"REMORA", &ocn_refinement}}) {
             amrex::Print() << "Coupled refinement: " << name << " max_level="

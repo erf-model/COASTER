@@ -15,6 +15,8 @@
 #    level 1 has taken three steps per level-0 step and ends at level 0's time. The fluxes
 #    are averaged over the exchange, and REMORA's level 1 receives the average: its heat
 #    fluxes are not zero and lie within level 0's.
+# 6. A restart from a two-level checkpoint with fewer levels allowed stops with a message
+#    naming the key, instead of failing inside ERF while reading the checkpoint.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG)
   if(NOT DEFINED ${_var})
@@ -289,3 +291,10 @@ _expect_abort(short_ratio "amr.ref_ratio_vect has 3 values, but amr.max_level is
 _expect_abort(zero_ratio "remora.ref_ratio has a ratio below 1" "remora.ref_ratio=0")
 _expect_abort(zero_ratio_one_level "amr.ref_ratio has a ratio below 1" "amr.max_level=0"
   "amr.ref_ratio=0")
+
+# 6. The timing run (check 5) wrote two-level checkpoints
+_expect_abort(restart_fewer_levels
+  "erfchk00010 holds levels 0 to 1, but ERF's max_level is 0. Set erf.max_level"
+  "amr.max_level=0" "erf.restart=${_work_dir}/timing/erfchk00010"
+  "remora.restart=${_work_dir}/timing/remorachk00002" "remora.fixed_dt=5"
+  "driver.exchange_interval=10")
