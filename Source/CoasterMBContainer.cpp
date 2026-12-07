@@ -1823,8 +1823,9 @@ CoasterMBContainer::BuildRemapWeights ()
         }
     }
 
-    BuildAtmosToOceanWeights();
-    BuildOceanToAtmosWeights();
+    const RemapLevel level0 = Level0Remap();
+    BuildAtmosToOceanWeights(level0);
+    BuildOceanToAtmosWeights(level0);
     CompareWeightsWithSCRIP();
 
     // Built on the pinned arena for the host loops above; the per-exchange remap
@@ -2743,13 +2744,36 @@ CoasterMBContainer::BuildREMORAStagingPlan ()
     }
 }
 
+CoasterMBContainer::RemapLevel
+CoasterMBContainer::Level0Remap () const
+{
+    RemapLevel L;
+    L.lev = 0;
+    L.geom_atm = m_geom;
+    L.geom_ocn = m_geom_ocn;
+    L.atm_rb = m_atm_rb;
+    L.ocn_rb = m_ocn_rb;
+    L.atm_n_cell = m_atm_n_cell;
+    L.ocn_n_cell = m_ocn_n_cell;
+    L.weight_a2o = m_weight_a2o_mf.get();
+    L.index_a2o = m_index_a2o_mf.get();
+    L.weight_o2a = m_weight_o2a_mf.get();
+    L.index_o2a = m_index_o2a_mf.get();
+    L.valid_o2a = m_valid_o2a_mf.get();
+    if (m_remora != nullptr) { REMORAGetMasks(m_remora, &L.remora_mskr, nullptr, nullptr); }
+    if (m_erf != nullptr) { ERFGetLandMask(m_erf, &L.erf_land); }
+    return L;
+}
+
 void
-CoasterMBContainer::BuildAtmosToOceanWeights ()
+CoasterMBContainer::BuildAtmosToOceanWeights (const RemapLevel& level)
 {
     using namespace amrex;
 
     // Everything read from REMORA below goes through a host view: the loops that
     // read it run on the host.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(level.lev == 0 || !m_remap_spherical,
+        "BuildAtmosToOceanWeights: only level 0 is remapped in the spherical frame.");
     const MultiFab* remora_lon_dev = nullptr;
     const MultiFab* remora_lat_dev = nullptr;
     if (m_remap_spherical) {
@@ -2761,10 +2785,7 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
 
     // REMORA wet/dry masks, so coverage can be reported over the cells that carry
     // ocean rather than over land the atmosphere grid was never going to force.
-    const MultiFab* remora_mskr_dev = nullptr;
-    if (m_remora != nullptr) {
-        REMORAGetMasks(m_remora, &remora_mskr_dev, nullptr, nullptr);
-    }
+    const MultiFab* remora_mskr_dev = level.remora_mskr;
     MultiFab mskr_copy;
     const MultiFab* remora_mskr = HostView(remora_mskr_dev, mskr_copy);
 
@@ -2782,8 +2803,8 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
     Vector<int> candidates;
     Vector<std::pair<Real,IntVect>> overlaps;
 
-    MultiFab* weight_mf = m_weight_a2o_mf.get();
-    iMultiFab* index_mf = m_index_a2o_mf.get();
+    MultiFab* weight_mf = level.weight_a2o;
+    iMultiFab* index_mf = level.index_a2o;
     if (!weight_mf || !index_mf) { return; }
 
     // Allocate the donor-fill flag array only when the donor search can
@@ -2906,7 +2927,7 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
                 if (m_remap_spherical) {
                     remora_poly = ExtractCellQuadFromCoords(i, j, remora_lon_arr, remora_lat_arr);
                 } else {
-                    RealBox bounds = CellBoundsFromGeom(m_geom_ocn, i, j);
+                    RealBox bounds = CellBoundsFromGeom(level.geom_ocn, i, j);
                     remora_poly = {
                         {bounds.lo(0), bounds.lo(1)},
                         {bounds.hi(0), bounds.lo(1)},
@@ -2949,11 +2970,13 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
                     // Cartesian frame: both sides are uniform in the shared
                     // driver RealBox, so the candidate window comes straight
                     // from an affine index estimate plus a distortion pad.
-                    Box erf_candidate_box = m_geom.Domain();
-                    int erf_i_lo = std::floor((remora_bbox.xlo - m_atm_rb.lo(0)) / (m_atm_rb.hi(0) - m_atm_rb.lo(0)) * m_atm_n_cell[0]);
-                    int erf_i_hi = std::ceil((remora_bbox.xhi - m_atm_rb.lo(0)) / (m_atm_rb.hi(0) - m_atm_rb.lo(0)) * m_atm_n_cell[0]);
-                    int erf_j_lo = std::floor((remora_bbox.ylo - m_atm_rb.lo(1)) / (m_atm_rb.hi(1) - m_atm_rb.lo(1)) * m_atm_n_cell[1]);
-                    int erf_j_hi = std::ceil((remora_bbox.yhi - m_atm_rb.lo(1)) / (m_atm_rb.hi(1) - m_atm_rb.lo(1)) * m_atm_n_cell[1]);
+                    const RealBox& atm_rb = level.atm_rb;
+                    const Vector<int>& atm_n_cell = level.atm_n_cell;
+                    Box erf_candidate_box = level.geom_atm.Domain();
+                    int erf_i_lo = std::floor((remora_bbox.xlo - atm_rb.lo(0)) / (atm_rb.hi(0) - atm_rb.lo(0)) * atm_n_cell[0]);
+                    int erf_i_hi = std::ceil((remora_bbox.xhi - atm_rb.lo(0)) / (atm_rb.hi(0) - atm_rb.lo(0)) * atm_n_cell[0]);
+                    int erf_j_lo = std::floor((remora_bbox.ylo - atm_rb.lo(1)) / (atm_rb.hi(1) - atm_rb.lo(1)) * atm_n_cell[1]);
+                    int erf_j_hi = std::ceil((remora_bbox.yhi - atm_rb.lo(1)) / (atm_rb.hi(1) - atm_rb.lo(1)) * atm_n_cell[1]);
 
                     erf_i_lo = std::max(erf_candidate_box.smallEnd(0), erf_i_lo - 2);
                     erf_i_hi = std::min(erf_candidate_box.bigEnd(0), erf_i_hi + 2);
@@ -2962,7 +2985,10 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
 
                     for (int erf_j = erf_j_lo; erf_j <= erf_j_hi; ++erf_j) {
                         for (int erf_i = erf_i_lo; erf_i <= erf_i_hi; ++erf_i) {
-                            RealBox erf_bounds = CellBoundsFromGeom(m_geom, erf_i, erf_j);
+                            // On a finer level, only ERF's own cells there
+                            if (!level.atm_cells.empty() &&
+                                !level.atm_cells.contains(IntVect(erf_i, erf_j, 0))) { continue; }
+                            RealBox erf_bounds = CellBoundsFromGeom(level.geom_atm, erf_i, erf_j);
                             const Vector<Point2D> erf_poly = {
                                 {erf_bounds.lo(0), erf_bounds.lo(1)},
                                 {erf_bounds.hi(0), erf_bounds.lo(1)},
@@ -3211,15 +3237,20 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
 }
 
 void
-CoasterMBContainer::BuildOceanToAtmosWeights ()
+CoasterMBContainer::BuildOceanToAtmosWeights (const RemapLevel& level)
 {
     using namespace amrex;
 
     // Reset and compute O2A weight and index caches if active
-    if (m_use_two_way_coupling && m_weight_o2a_mf && m_index_o2a_mf) {
-        m_weight_o2a_mf->setVal(0.0);
-        m_index_o2a_mf->setVal(-1);
-        m_valid_o2a_mf->setVal(0);
+    MultiFab* weight_o2a = level.weight_o2a;
+    iMultiFab* index_o2a = level.index_o2a;
+    iMultiFab* valid_o2a = level.valid_o2a;
+    if (m_use_two_way_coupling && weight_o2a && index_o2a) {
+        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(level.lev == 0 || !m_remap_spherical,
+            "BuildOceanToAtmosWeights: only level 0 is remapped in the spherical frame.");
+        weight_o2a->setVal(0.0);
+        index_o2a->setVal(-1);
+        valid_o2a->setVal(0);
 
         int max_stencil_used = 0;
         amrex::Long dropped_overlaps = 0;
@@ -3238,15 +3269,14 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
         // LandOceanWet cells keep their weights, since REMORA's pack already zeroes
         // ERF land, but are not valid: the coverage flag then means "ERF water with
         // a wet ocean donor" for every consumer, including ERF's range check.
-        const Box dst_domain = m_valid_o2a_mf->boxArray().minimalBox();
+        const Box dst_domain = valid_o2a->boxArray().minimalBox();
         std::array<OwnerMatchTally, static_cast<int>(OwnerMatchStatus::NumStatus)> owner_match;
 
         // ERF's land mask, read from ERF directly: m_erf_land_mask exists only in
         // the spherical frame. Copied onto the O2A layout and checked, since a copy
         // between non-intersecting layouts would silently report every cell as water.
-        const iMultiFab* erf_is_land = nullptr;
-        if (m_erf != nullptr) { ERFGetLandMask(m_erf, &erf_is_land); }
-        iMultiFab land_dst(m_ba, m_dm, 1, 0, HostArenaInfo());
+        const iMultiFab* erf_is_land = level.erf_land;
+        iMultiFab land_dst(valid_o2a->boxArray(), valid_o2a->DistributionMap(), 1, 0, HostArenaInfo());
         land_dst.setVal(0);
         if (erf_is_land != nullptr) {
             land_dst.ParallelCopy(*erf_is_land, 0, 0, 1);
@@ -3320,14 +3350,14 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
                 m_remora_staging_plan->wet_mf != nullptr,
                 "BuildOceanToAtmosWeights spherical path requires the staged REMORA corner mesh and wet mask.");
 
-            RequireHostAccess("BuildOceanToAtmosWeights", *m_weight_o2a_mf, *m_index_o2a_mf,
-                              *m_valid_o2a_mf, land_dst, *m_erf_node_coords,
+            RequireHostAccess("BuildOceanToAtmosWeights", *weight_o2a, *index_o2a,
+                              *valid_o2a, land_dst, *m_erf_node_coords,
                               *m_remora_staging_plan->node_mf, *m_remora_staging_plan->wet_mf);
-            for (MFIter mfi(*m_weight_o2a_mf); mfi.isValid(); ++mfi) {
+            for (MFIter mfi(*weight_o2a); mfi.isValid(); ++mfi) {
                 Box bx = mfi.validbox();
-                auto weight_arr = m_weight_o2a_mf->array(mfi);
-                auto index_arr = m_index_o2a_mf->array(mfi);
-                auto valid_arr = m_valid_o2a_mf->array(mfi);
+                auto weight_arr = weight_o2a->array(mfi);
+                auto index_arr = index_o2a->array(mfi);
+                auto valid_arr = valid_o2a->array(mfi);
                 auto const& land_arr = land_dst.const_array(mfi);
                 auto const& erf_node = m_erf_node_coords->const_array(mfi);
                 auto const& remora_node = m_remora_staging_plan->node_mf->const_array(mfi);
@@ -3397,17 +3427,14 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
             // Cartesian O2A still uses a replicated rho-mask lookup because it has
             // no staged REMORA source layout. Spherical O2A consumes
             // m_remora_staging_plan->wet_mf instead.
-            const MultiFab* remora_mskr_dev = nullptr;
-            if (m_remora != nullptr) {
-                REMORAGetMasks(m_remora, &remora_mskr_dev, nullptr, nullptr);
-            }
+            const MultiFab* remora_mskr_dev = level.remora_mskr;
             MultiFab mskr_copy;
             const MultiFab* remora_mskr = HostView(remora_mskr_dev, mskr_copy);
 
-            const Box remora_cell_domain = m_geom_ocn.Domain();
+            const Box remora_cell_domain = level.geom_ocn.Domain();
             const bool use_remora_mskr =
                 remora_mskr != nullptr &&
-                remora_mskr->boxArray().ixType() == m_ba_ocn.ixType();
+                remora_mskr->boxArray().ixType() == IndexType::TheCellType();
             const Vector<Real> remora_mskr_lookup =
                 use_remora_mskr ? BuildReplicatedMaskLookup(*remora_mskr, remora_cell_domain)
                                 : Vector<Real>{};
@@ -3418,18 +3445,18 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
                        > Real(0.5);
             };
 
-            RequireHostAccess("BuildOceanToAtmosWeights", *m_weight_o2a_mf, *m_index_o2a_mf,
-                              *m_valid_o2a_mf, land_dst);
-            for (MFIter mfi(*m_weight_o2a_mf); mfi.isValid(); ++mfi) {
+            RequireHostAccess("BuildOceanToAtmosWeights", *weight_o2a, *index_o2a,
+                              *valid_o2a, land_dst);
+            for (MFIter mfi(*weight_o2a); mfi.isValid(); ++mfi) {
                 Box bx = mfi.validbox();
-                auto weight_arr = m_weight_o2a_mf->array(mfi);
-                auto index_arr = m_index_o2a_mf->array(mfi);
-                auto valid_arr = m_valid_o2a_mf->array(mfi);
+                auto weight_arr = weight_o2a->array(mfi);
+                auto index_arr = index_o2a->array(mfi);
+                auto valid_arr = valid_o2a->array(mfi);
                 auto const& land_arr = land_dst.const_array(mfi);
 
                 for (int j = bx.smallEnd(1); j <= bx.bigEnd(1); ++j) {
                     for (int i = bx.smallEnd(0); i <= bx.bigEnd(0); ++i) {
-                        RealBox erf_bounds = CellBoundsFromGeom(m_geom, i, j);
+                        RealBox erf_bounds = CellBoundsFromGeom(level.geom_atm, i, j);
                         Vector<Point2D> erf_poly = {
                             {erf_bounds.lo(0), erf_bounds.lo(1)},
                             {erf_bounds.hi(0), erf_bounds.lo(1)},
@@ -3445,11 +3472,13 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
                         }
 
                         RealBox erf_bbox = erf_bounds;
-                        Box remora_candidate_box = m_geom_ocn.Domain();
-                        int ocn_i_lo = std::floor((erf_bbox.lo(0) - m_ocn_rb.lo(0)) / (m_ocn_rb.hi(0) - m_ocn_rb.lo(0)) * m_ocn_n_cell[0]);
-                        int ocn_i_hi = std::ceil((erf_bbox.hi(0) - m_ocn_rb.lo(0)) / (m_ocn_rb.hi(0) - m_ocn_rb.lo(0)) * m_ocn_n_cell[0]);
-                        int ocn_j_lo = std::floor((erf_bbox.lo(1) - m_ocn_rb.lo(1)) / (m_ocn_rb.hi(1) - m_ocn_rb.lo(1)) * m_ocn_n_cell[1]);
-                        int ocn_j_hi = std::ceil((erf_bbox.hi(1) - m_ocn_rb.lo(1)) / (m_ocn_rb.hi(1) - m_ocn_rb.lo(1)) * m_ocn_n_cell[1]);
+                        const RealBox& ocn_rb = level.ocn_rb;
+                        const Vector<int>& ocn_n_cell = level.ocn_n_cell;
+                        Box remora_candidate_box = level.geom_ocn.Domain();
+                        int ocn_i_lo = std::floor((erf_bbox.lo(0) - ocn_rb.lo(0)) / (ocn_rb.hi(0) - ocn_rb.lo(0)) * ocn_n_cell[0]);
+                        int ocn_i_hi = std::ceil((erf_bbox.hi(0) - ocn_rb.lo(0)) / (ocn_rb.hi(0) - ocn_rb.lo(0)) * ocn_n_cell[0]);
+                        int ocn_j_lo = std::floor((erf_bbox.lo(1) - ocn_rb.lo(1)) / (ocn_rb.hi(1) - ocn_rb.lo(1)) * ocn_n_cell[1]);
+                        int ocn_j_hi = std::ceil((erf_bbox.hi(1) - ocn_rb.lo(1)) / (ocn_rb.hi(1) - ocn_rb.lo(1)) * ocn_n_cell[1]);
 
                         ocn_i_lo = std::max(remora_candidate_box.smallEnd(0), ocn_i_lo - 1);
                         ocn_i_hi = std::min(remora_candidate_box.bigEnd(0), ocn_i_hi + 1);
@@ -3468,7 +3497,10 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
                         bool any_geometric_overlap = false;
                         for (int src_j = ocn_j_lo; src_j <= ocn_j_hi; ++src_j) {
                             for (int src_i = ocn_i_lo; src_i <= ocn_i_hi; ++src_i) {
-                                RealBox remora_cell_bounds = CellBoundsFromGeom(m_geom_ocn, src_i, src_j);
+                                // On a finer level, only REMORA's own cells there
+                                if (!level.ocn_cells.empty() &&
+                                    !level.ocn_cells.contains(IntVect(src_i, src_j, 0))) { continue; }
+                                RealBox remora_cell_bounds = CellBoundsFromGeom(level.geom_ocn, src_i, src_j);
                                 Vector<Point2D> remora_poly = {
                                     {remora_cell_bounds.lo(0), remora_cell_bounds.lo(1)},
                                     {remora_cell_bounds.hi(0), remora_cell_bounds.lo(1)},
@@ -3499,7 +3531,7 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
         // no donor category to separate out here.
         // Its counts are stencils, which ERF-land cells under wet ocean keep; the
         // owner-match table below is the count of cells that take the coupled SST.
-        NormalizeWeightsAndCheckConservation(*m_weight_o2a_mf, *m_index_o2a_mf,
+        NormalizeWeightsAndCheckConservation(*weight_o2a, *index_o2a,
                                              nullptr, nullptr,
                                              "O2A SST stencils; coupled cells in owner match below");
 
@@ -3510,7 +3542,7 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
         auto locate = [&] (const IntVect& ij) -> std::string {
             Real a = std::numeric_limits<Real>::max();
             Real b = std::numeric_limits<Real>::max();
-            for (MFIter mfi(*m_weight_o2a_mf); mfi.isValid(); ++mfi) {
+            for (MFIter mfi(*weight_o2a); mfi.isValid(); ++mfi) {
                 if (!mfi.validbox().contains(ij)) { continue; }
                 if (m_remap_spherical) {
                     auto const& node = m_erf_node_coords->const_array(mfi);
@@ -3518,8 +3550,8 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
                     a = Real(0.25) * (node(i,j,0,0) + node(i+1,j,0,0) + node(i,j+1,0,0) + node(i+1,j+1,0,0));
                     b = Real(0.25) * (node(i,j,0,1) + node(i+1,j,0,1) + node(i,j+1,0,1) + node(i+1,j+1,0,1));
                 } else {
-                    a = m_geom.ProbLo(0) + (ij[0] + Real(0.5)) * m_geom.CellSize(0);
-                    b = m_geom.ProbLo(1) + (ij[1] + Real(0.5)) * m_geom.CellSize(1);
+                    a = level.geom_atm.ProbLo(0) + (ij[0] + Real(0.5)) * level.geom_atm.CellSize(0);
+                    b = level.geom_atm.ProbLo(1) + (ij[1] + Real(0.5)) * level.geom_atm.CellSize(1);
                 }
             }
             ParallelDescriptor::ReduceRealMin(a);
@@ -3548,10 +3580,11 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
             {OwnerMatchStatus::Land,          "ERF land, no/thin wet ocean",   "masks agree"},
             {OwnerMatchStatus::Degenerate,    "zero-area ERF cell",            "skipped; degenerate corner mesh"},
         };
-        const amrex::Long n_cells = m_valid_o2a_mf->boxArray().numPts();
+        const amrex::Long n_cells = valid_o2a->boxArray().numPts();
         amrex::Long n_classified = 0;
         for (const auto& t : owner_match) { n_classified += t.count; }
         amrex::Print() << "[driver] O2A SST owner match over " << n_cells << " ERF surface cells"
+                       << (level.lev > 0 ? " on level " + std::to_string(level.lev) : std::string{})
                        << (m_remap_spherical ? " (lon/lat in REMORA's convention)" : " (x/y in m)")
                        << ":\n";
         for (const auto& l : lines) {
@@ -3570,15 +3603,18 @@ CoasterMBContainer::BuildOceanToAtmosWeights ()
                            << " ERF surface cells were not classified.\n";
         }
 
-        // 1 where the cell is not Coupled, for the O2A min/max diagnostics, which
-        // otherwise count the zero-filled cells as ocean.
-        m_o2a_uncoupled_mask = std::make_unique<MultiFab>(m_ba, m_dm, 1, 0);
-        for (MFIter mfi(*m_o2a_uncoupled_mask); mfi.isValid(); ++mfi) {
-            auto const& valid = m_valid_o2a_mf->const_array(mfi);
-            auto const& mask = m_o2a_uncoupled_mask->array(mfi);
-            amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
-                mask(i,j,k) = (valid(i,j,k) != 0) ? Real(0.0) : Real(1.0);
-            });
+        // 1 where the cell is not Coupled, for the level-0 O2A min/max diagnostics,
+        // which otherwise count the zero-filled cells as ocean.
+        if (level.lev == 0) {
+            m_o2a_uncoupled_mask = std::make_unique<MultiFab>(valid_o2a->boxArray(),
+                                                              valid_o2a->DistributionMap(), 1, 0);
+            for (MFIter mfi(*m_o2a_uncoupled_mask); mfi.isValid(); ++mfi) {
+                auto const& valid = valid_o2a->const_array(mfi);
+                auto const& mask = m_o2a_uncoupled_mask->array(mfi);
+                amrex::ParallelFor(mfi.validbox(), [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
+                    mask(i,j,k) = (valid(i,j,k) != 0) ? Real(0.0) : Real(1.0);
+                });
+            }
         }
 
         ParallelDescriptor::ReduceIntMax(max_stencil_used);

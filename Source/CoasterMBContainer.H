@@ -115,9 +115,32 @@ public:
     const amrex::MultiFab* GetO2AWeightMultiFab () const { return m_weight_o2a_mf.get(); }
     const amrex::iMultiFab* GetO2AIndexMultiFab () const { return m_index_o2a_mf.get(); }
 
+    // What one level's remap weights are built from and into. Both solvers'
+    // geometries, extents and cell counts on that level; on a finer level the
+    // source covers only its own boxes, given here (empty: the whole domain).
+    struct RemapLevel {
+        int lev = 0;
+        amrex::Geometry geom_atm;
+        amrex::Geometry geom_ocn;
+        amrex::RealBox atm_rb;
+        amrex::RealBox ocn_rb;
+        amrex::Vector<int> atm_n_cell;
+        amrex::Vector<int> ocn_n_cell;
+        amrex::BoxArray atm_cells;
+        amrex::BoxArray ocn_cells;
+        amrex::MultiFab* weight_a2o = nullptr;
+        amrex::iMultiFab* index_a2o = nullptr;
+        amrex::MultiFab* weight_o2a = nullptr;
+        amrex::iMultiFab* index_o2a = nullptr;
+        amrex::iMultiFab* valid_o2a = nullptr;
+        // REMORA's rho wet mask and ERF's land mask on this level
+        const amrex::MultiFab* remora_mskr = nullptr;
+        const amrex::iMultiFab* erf_land = nullptr;
+    };
+
     // Public only because they launch device lambdas, which nvcc refuses inside
     // private or protected member functions. Not part of the driver's interface.
-    void BuildOceanToAtmosWeights ();
+    void BuildOceanToAtmosWeights (const RemapLevel& level);
     void SetLandMaskFromDomainOverlap (const amrex::iMultiFab* erf_is_land);
 
 private:
@@ -244,7 +267,9 @@ private:
     // NonLocalBC comm plan -> staged copies on the ERF layout.
     void BuildREMORAStagingPlan ();
 
-    void BuildAtmosToOceanWeights ();
+    void BuildAtmosToOceanWeights (const RemapLevel& level);
+    // Level 0's remap inputs, from the driver's layouts and the solvers' level-0 masks
+    RemapLevel Level0Remap () const;
     void CompareWeightsWithSCRIP ();
 
     // Driver-owned topology
