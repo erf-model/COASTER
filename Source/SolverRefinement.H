@@ -69,10 +69,10 @@ ReadRefinementRatios (const std::string& ns, int max_level, amrex::Vector<amrex:
 // refine differently. Each falls back to the amr. key and then to a single level with a
 // ratio of 2 in x and y and 1 in z (REMORA cannot refine in z).
 //
-// The driver exchanges fields on level 0 only and hands them to the finer levels of the
-// receiving solver, so the grids must stay fixed after initialization: while a solver has
-// more than one level, a positive regrid interval stops the run, and an unset one is set to
-// -1 (REMORA otherwise regrids every 2 steps).
+// While a solver has more than one level, an unset regrid interval is set to -1, so the grids
+// made at initialization are kept unless the inputs ask for regridding (REMORA otherwise
+// regrids every 2 steps). The driver exchanges fields on level 0 only; each solver hands them
+// to its finer levels at every exchange and again after every regrid.
 inline SolverRefinement
 ReadSolverRefinement (const std::string& prefix)
 {
@@ -116,15 +116,9 @@ ReadSolverRefinement (const std::string& prefix)
 
     // ERF reads erf.regrid_int and REMORA amr.regrid_int
     const std::string regrid_ns = (prefix == "erf") ? "erf" : "amr";
-    const std::string regrid_key = regrid_ns + ".regrid_int";
     amrex::ParmParse pp_regrid(regrid_ns);
-    int regrid_int = -1;
-    if (!pp_regrid.query("regrid_int", regrid_int)) {
+    if (!pp_regrid.contains("regrid_int")) {
         pp_regrid.add("regrid_int", -1);
-    } else if (regrid_int > 0) {
-        amrex::Abort(max_level_key + " is " + std::to_string(r.max_level) + ", but " +
-                     regrid_key + " is " + std::to_string(regrid_int) + ". A coupled run keeps "
-                     "the grids made at initialization; remove " + regrid_key + ".");
     }
     return r;
 }

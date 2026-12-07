@@ -477,7 +477,7 @@ elseif(COASTER_ENABLE_TESTS)
   )
 
   # A refined patch in both solvers: each one's level 1 must receive the coupled fields,
-  # and regridding must be refused (cmake/run_two_level.cmake)
+  # also when it appears between exchanges (cmake/run_two_level.cmake)
   if(COASTER_ENABLE_MPI AND MPIEXEC_EXECUTABLE)
     add_test(
       NAME reproducer_two_level
