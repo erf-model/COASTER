@@ -1,13 +1,14 @@
-# Two-level coupled Upwelling runs: a refined patch in both ERF and REMORA, made at
-# initialization and kept. The checks:
+# Two-level coupled Upwelling runs: a refined patch in both ERF and REMORA. The checks:
 #
 # 1. ERF's level 1 uses the coupled SST. A two-way and a one-way run differ in level 1's
 #    surface temperature by about as much as they do on level 0; were level 1 left on the
 #    deck's fixed SST, the two runs would agree there.
 # 2. REMORA's level 1 receives the flux contract's fluxes: its surface heat and salt fluxes
 #    are not zero, and its salt flux lies within level 0's.
-# 3. Regridding is refused while a solver has more than one level, and REMORA's default
-#    of regridding every 2 steps is turned off.
+# 3. REMORA's default of regridding every 2 steps is turned off. A level 1 that appears in
+#    a regrid between exchanges uses the coupled fields from its first step: ERF's surface
+#    temperature on it is near level 0's, rather than at the deck's fixed value, and
+#    REMORA's heat fluxes on it are not zero.
 # 4. The refinement ratios: amr.ref_ratio is used in x and y, and a short
 #    amr.ref_ratio_vect or a ratio below 1 stops the run with a message naming the key.
 # 5. The finer levels keep time with level 0: with two ocean steps and ten atmosphere steps
@@ -274,7 +275,62 @@ endforeach()
 _check_within_level0("${_t_0}" "${_t_1}" 1 "averaged heat flux (stflux_temp)")
 _check_within_level0("${_t_0}" "${_t_1}" 2 "averaged sensible heat flux")
 
-# 3 and 4. Inputs that must stop the run at startup, with the message each must print. No
+# 3. A level 1 that appears at t = 15 s, between the exchanges at 10 s and 20 s. Each solver
+#    makes it in a regrid at the start of its first step after 15 s: ERF's at t = 15 s, and
+#    REMORA's (10 s steps) at t = 20 s. The surface temperatures at t = 20 s and REMORA's
+#    fluxes at t = 30 s are the first output with level 1, and each comes before the
+#    exchange after the regrid. The 2D rho fields are plotted in the order h, stflux_temp,
+#    shflux.
+_run_case(regrid inputs_twoway TRUE _log "driver.atm2ocn_mode=flux" "max_step=3"
+  "remora.plot_int=1" "erf.plot2d_int_1=10" "remora.plot_vars_2d=h" "stflux_temp" "shflux"
+  "erf.box1.start_time=15" "remora.box1.start_time=15" "erf.regrid_int=1" "amr.regrid_int=1")
+foreach(_out tsurf00010/Level_1 remoraplt00002/Level_1)
+  if(EXISTS "${_work_dir}/regrid/${_out}")
+    message(FATAL_ERROR "The regrid run made ${_out} before t = 15 s")
+  endif()
+endforeach()
+foreach(_lev 0 1)
+  set(_h "${_work_dir}/regrid/tsurf00020/Level_${_lev}/Cell_H")
+  if(NOT EXISTS "${_h}")
+    message(FATAL_ERROR "Missing ${_h}: the regrid run wrote no level-${_lev} t_surf")
+  endif()
+  _header_range("${_h}" 0 _lo_${_lev} _hi_${_lev})
+endforeach()
+message(STATUS "regrid t_surf level 0: [${_lo_0}, ${_hi_0}], level 1: [${_lo_1}, ${_hi_1}]")
+# An uncoupled level 1 takes the deck's temperature, as the one-way run's level 1 of check 1
+# does. Level 1 must lie on the same side of that as level 0. (The deck's temperature is
+# absolute and becomes potential with each level's pressure, so level 1 is close to level 0
+# but not an exact copy.)
+if(_lo_0 GREATER _hi_oneway_1)
+  set(_coupled_side TRUE)
+  if(NOT _lo_1 GREATER _hi_oneway_1)
+    set(_coupled_side FALSE)
+  endif()
+elseif(_hi_0 LESS _lo_oneway_1)
+  set(_coupled_side TRUE)
+  if(NOT _hi_1 LESS _lo_oneway_1)
+    set(_coupled_side FALSE)
+  endif()
+else()
+  message(FATAL_ERROR "Level 0 t_surf of the regrid run overlaps the one-way run's level 1, so "
+                      "this deck cannot show whether the new level 1 is coupled.")
+endif()
+if(NOT _coupled_side)
+  message(FATAL_ERROR "ERF's level 1 t_surf after the regrid [${_lo_1}, ${_hi_1}] is on the "
+                      "uncoupled side of the one-way run's [${_lo_oneway_1}, ${_hi_oneway_1}], "
+                      "while level 0's [${_lo_0}, ${_hi_0}] is not: the new level 1 is not using "
+                      "the coupled SST.")
+endif()
+foreach(_lev 0 1)
+  set(_r_${_lev} "${_work_dir}/regrid/remoraplt00003/Level_${_lev}/rho2d_H")
+  if(NOT EXISTS "${_r_${_lev}}")
+    message(FATAL_ERROR "Missing ${_r_${_lev}}: the regrid run wrote no level-${_lev} fluxes")
+  endif()
+endforeach()
+_check_within_level0("${_r_0}" "${_r_1}" 1 "heat flux (stflux_temp) after the regrid")
+_check_within_level0("${_r_0}" "${_r_1}" 2 "sensible heat flux after the regrid")
+
+# 4. Inputs that must stop the run at startup, with the message each must print. No
 # backtrace is written: making one takes over a minute.
 function(_expect_abort _tag _message)
   _run_case(${_tag} inputs_twoway FALSE _log "driver.atm2ocn_mode=state"
@@ -284,9 +340,6 @@ function(_expect_abort _tag _message)
     message(FATAL_ERROR "Run '${_tag}' (${ARGN}) did not print '${_message}':\n${_contents}")
   endif()
 endfunction()
-_expect_abort(regrid_erf "erf.regrid_int is 2. A coupled run keeps the grids" "erf.regrid_int=2")
-_expect_abort(regrid_remora "amr.regrid_int is 2. A coupled run keeps the grids"
-  "amr.regrid_int=2")
 _expect_abort(short_ratio "amr.ref_ratio_vect has 3 values, but amr.max_level is 2"
   "amr.max_level=2" "amr.ref_ratio_vect=2" "2" "1")
 _expect_abort(zero_ratio "remora.ref_ratio has a ratio below 1" "remora.ref_ratio=0")

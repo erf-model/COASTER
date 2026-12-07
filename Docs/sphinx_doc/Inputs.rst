@@ -134,14 +134,17 @@ for every level of it, so a shorter ``amr.ref_ratio_vect`` stops the run; give
 a shorter list as ``erf.ref_ratio_vect`` or ``remora.ref_ratio_vect`` instead.
 
 Where the finer levels go is set by each solver's own refinement controls
-(``erf.refinement_indicators``, ``remora.refinement_indicators``). The grids
-are made at initialization and kept. While a solver has more than one level,
-the driver stops if its regrid interval, ``erf.regrid_int`` (ERF) or
-``amr.regrid_int`` (REMORA), is positive, and sets it to -1 if it is not
-given (REMORA would otherwise regrid every 2 steps). ERF nests read from
-initialization files must all start at the start of the run, since a later one
-would make its level when it starts. Coupled to WW3, ERF runs on one level, and
-a positive ``erf.max_level`` stops the run.
+(``erf.refinement_indicators``, ``remora.refinement_indicators``). A solver
+regrids every ``erf.regrid_int`` (ERF) or ``amr.regrid_int`` (REMORA) of its
+steps. While a solver has more than one level and its regrid interval is not
+given, the driver sets it to -1, so the grids made at initialization are kept
+(REMORA would otherwise regrid every 2 steps). A level can also appear later in
+the run, from a refinement box with a ``start_time`` or an ERF nest read from an
+initialization file that starts after the run. After each regrid, each solver
+fills its finer levels again from the fields of the last exchange on level 0, so
+a level made or moved between exchanges uses the coupled fields from its first
+step. Coupled to WW3, ERF runs on one level, and a positive ``erf.max_level``
+stops the run.
 
 ``erf.fixed_dt`` and ``remora.fixed_dt`` are level 0's time steps, and the
 driver steps each solver one level-0 step at a time. Within that step each
@@ -153,10 +156,9 @@ Either way every level ends each level-0 step at the same time, so the exchange
 interval needs to be a multiple of level 0's step only.
 
 A restart rebuilds each solver's levels from its checkpoint and continues as
-the run would have. Since a coupled run makes no levels after initialization,
-the restart keeps the checkpoint's levels: a checkpoint with more levels than
-the solver's ``max_level`` stops the run, and one with fewer levels gets a
-warning and runs on those. See :ref:`CheckpointRestart`.
+the run would have. A checkpoint with more levels than the solver's
+``max_level`` stops the run. One with fewer levels gets a warning and runs on
+those, until the solver regrids. See :ref:`CheckpointRestart`.
 
 The fields are exchanged on level 0 of each solver:
 

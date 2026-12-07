@@ -67,9 +67,9 @@ struct RestartState
     int remora_finest_level = 0;
 };
 
-// A restart rebuilds the levels its checkpoint holds, and a coupled run makes no new ones
-// after initialization (it does not regrid). So a checkpoint with more levels than the
-// solver allows cannot be read, and one with fewer keeps the run at its own levels.
+// A restart rebuilds the levels its checkpoint holds. So a checkpoint with more levels than
+// the solver allows cannot be read, and one with fewer keeps the run at its own levels until
+// the solver regrids.
 void
 CheckRestartLevels (const std::string& solver, const std::string& checkpoint,
                     int checkpoint_finest_level, const coaster::SolverRefinement& refinement)
@@ -86,9 +86,9 @@ CheckRestartLevels (const std::string& solver, const std::string& checkpoint,
     if (checkpoint_finest_level < max_level) {
         amrex::Print() << "WARNING: " << checkpoint << " holds levels 0 to "
                        << checkpoint_finest_level << " and " << solver << "'s max_level is "
-                       << max_level << ". A coupled restart makes no levels the checkpoint "
-                       << "lacks, so " << solver << " keeps levels 0 to "
-                       << checkpoint_finest_level << ".\n";
+                       << max_level << ". A restart makes no levels the checkpoint lacks, so "
+                       << solver << " keeps levels 0 to " << checkpoint_finest_level
+                       << " until it regrids.\n";
     }
 }
 
