@@ -61,8 +61,11 @@ function(_run_case _tag _deck _expect_success _out_log)
     file(COPY "${_work_dir}/${_fname}" DESTINATION "${_dir}")
   endforeach()
   set(_log "${_dir}/run.log")
+  # _single_process: run one process without mpiexec (see _expect_abort)
   set(_cmd "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" 2)
-  if(DEFINED MPIEXEC_PREFLAGS AND NOT "${MPIEXEC_PREFLAGS}" STREQUAL "")
+  if(_single_process)
+    set(_cmd "")
+  elseif(DEFINED MPIEXEC_PREFLAGS AND NOT "${MPIEXEC_PREFLAGS}" STREQUAL "")
     separate_arguments(_mpiexec_preflags UNIX_COMMAND "${MPIEXEC_PREFLAGS}")
     list(APPEND _cmd ${_mpiexec_preflags})
   endif()
@@ -331,8 +334,10 @@ _check_within_level0("${_r_0}" "${_r_1}" 1 "heat flux (stflux_temp) after the re
 _check_within_level0("${_r_0}" "${_r_1}" 2 "sensible heat flux after the regrid")
 
 # 4. Inputs that must stop the run at startup, with the message each must print. No
-# backtrace is written: making one takes over a minute.
+# backtrace is written: making one takes over a minute. Each runs as one process without
+# mpiexec, which can stop the job before it has passed on the aborting rank's message.
 function(_expect_abort _tag _message)
+  set(_single_process TRUE)
   _run_case(${_tag} inputs_twoway FALSE _log "driver.atm2ocn_mode=state"
     "amrex.signal_handling=0" ${ARGN})
   file(READ "${_log}" _contents)
