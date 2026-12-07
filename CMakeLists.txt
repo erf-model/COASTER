@@ -448,9 +448,12 @@ elseif(COASTER_ENABLE_TESTS)
       --build "${CMAKE_BINARY_DIR}"
       --target coaster
   )
+  # Building relinks coaster every time (the build information is regenerated), so no
+  # other test may run meanwhile: one that starts coaster then could find it half written
   set_tests_properties(compile_coaster
     PROPERTIES
       LABELS "compile"
+      RUN_SERIAL TRUE
   )
 
   # Coupled SST must reach ERF only where the ocean grid covers it, and ERF must
