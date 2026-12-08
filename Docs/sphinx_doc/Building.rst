@@ -238,6 +238,13 @@ loaded (it provides ``cudatoolkit`` and the ``craype-accel-nvidia80`` target):
 * ``COASTER_GPU_BACKEND=CUDA`` switches AMReX, ERF, REMORA and the
   driver to CUDA together; ``80`` is the compute capability of Perlmutter's
   A100s.
+* ``nvcc`` compiles every CUDA source and, unlike the ``CC`` wrapper, does not
+  add the Cray PE include paths. The superbuild adds the output of
+  ``CC --cray-print-opts=cflags`` to CUDA compiles, so configure in the shell
+  where the profile and ``cray-parallel-netcdf`` are loaded. If a build stops
+  on ``fatal error: mpi.h: No such file or directory``, that step did not run
+  (the configure output says so): reconfigure with
+  ``-DCMAKE_CUDA_FLAGS="$(CC --cray-print-opts=cflags)"``.
 * Keep the CPU and GPU builds in separate directories, so each records which
   backend produced the runs made with it.
 

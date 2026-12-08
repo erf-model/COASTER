@@ -21,6 +21,32 @@ set(COASTER_GPU_BACKEND NONE CACHE STRING "GPU backend for AMReX, ERF, REMORA an
 set_property(CACHE COASTER_GPU_BACKEND PROPERTY STRINGS NONE CUDA)
 if(COASTER_GPU_BACKEND STREQUAL "CUDA")
   enable_language(CUDA)
+  # nvcc compiles the CUDA sources (all of AMReX, ERF, REMORA and the driver),
+  # and unlike the Cray CC wrapper it does not add the Cray PE include paths, so
+  # <mpi.h>, NetCDF and PNetCDF headers are not found. ERF's Cray auto-fix adds
+  # them only when ERF_ENABLE_RRTMGP is also on (CrayDetection.cmake, "Fix 1"),
+  # and this build forces RRTMGP off below, so add them here. They are compile
+  # options rather than CMAKE_CUDA_FLAGS so that reconfiguring does not append
+  # them to the cache again; every add_subdirectory() below inherits them.
+  get_filename_component(_coaster_cxx_name "${CMAKE_CXX_COMPILER}" NAME)
+  if(_coaster_cxx_name STREQUAL "CC" AND DEFINED ENV{CRAYPE_VERSION})
+    execute_process(
+      COMMAND ${CMAKE_CXX_COMPILER} --cray-print-opts=cflags
+      OUTPUT_VARIABLE _coaster_cray_cflags
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE _coaster_cray_cflags_result
+      ERROR_QUIET)
+    if(_coaster_cray_cflags_result EQUAL 0 AND _coaster_cray_cflags)
+      separate_arguments(_coaster_cray_cflags UNIX_COMMAND "${_coaster_cray_cflags}")
+      list(TRANSFORM _coaster_cray_cflags PREPEND "$<$<COMPILE_LANGUAGE:CUDA>:")
+      list(TRANSFORM _coaster_cray_cflags APPEND ">")
+      add_compile_options(${_coaster_cray_cflags})
+      message(STATUS "Added the Cray PE include paths (CC --cray-print-opts=cflags) to CUDA compiles")
+    else()
+      message(WARNING "CC --cray-print-opts=cflags failed; nvcc may not find <mpi.h>. "
+                      "Pass -DCMAKE_CUDA_FLAGS=\"$(CC --cray-print-opts=cflags)\".")
+    endif()
+  endif()
 elseif(NOT COASTER_GPU_BACKEND STREQUAL "NONE")
   message(FATAL_ERROR "COASTER_GPU_BACKEND=${COASTER_GPU_BACKEND}: only NONE and CUDA are wired up")
 endif()
