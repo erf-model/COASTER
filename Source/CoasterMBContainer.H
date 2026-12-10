@@ -273,14 +273,16 @@ private:
     // corner mesh that tiles without gaps, plus the cell-centered land mask.
     // Split from the REMORA-side loop so no MFIter touches two
     // DistributionMappings.
-    void BuildERFCornerMesh ();
+    void BuildERFCornerMesh (int lev = 0);
 
     // Geographic overlap -> per-REMORA-box ERF index regions -> cached
     // NonLocalBC comm plan -> staged copies on the REMORA layout.
-    void BuildERFStagingPlan ();
+    void BuildERFStagingPlan (const RemapLevel& level);
     // Geographic overlap -> per-ERF-box REMORA index regions -> cached
     // NonLocalBC comm plan -> staged copies on the ERF layout.
-    void BuildREMORAStagingPlan ();
+    void BuildREMORAStagingPlan (const RemapLevel& level);
+    // Frees the corner mesh, the staged copies and the donor flags of the last weight build
+    void FreeSphericalRemapInputs ();
 
     void BuildAtmosToOceanWeights (const RemapLevel& level);
     // Level 0's remap inputs, from the driver's layouts and the solvers' level-0 masks
@@ -393,6 +395,8 @@ private:
     // mesh is freed once BuildRemapWeights is done; the land mask stays for the
     // exchange diagnostics.
     std::unique_ptr<amrex::MultiFab> m_erf_node_coords;
+    // The 360-degree shift of ERF's longitudes found on level 0, kept for the finer levels
+    amrex::Real m_remap_lon_shift = 0.0;
     std::unique_ptr<amrex::MultiFab> m_erf_land_mask;
     // 1 where an O2A destination cell has no coupled SST (any OwnerMatchStatus but
     // Coupled), on the O2A layout. Used as a land-style mask by the O2A min/max.

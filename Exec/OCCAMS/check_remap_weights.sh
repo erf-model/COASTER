@@ -24,6 +24,10 @@
 #                  ocean step): REMORA staging plan, O2A weights, owner match.
 #   twoway_timing  inputs_OCCAMS_state at its own cadence (30 ERF steps), no
 #                  plotfiles. For timing managed vs device memory; not compared.
+#   twoway_fine    twoway with a refined patch of 300 km x 300 km in both solvers and
+#                  driver.exchange_resolution=finest: the corner mesh, both staging
+#                  plans and the weights of level 1. Run it in the candidate only when
+#                  the baseline predates the switch.
 #
 # Environment:
 #   DRIVER      coaster executable to run (required)
@@ -63,6 +67,7 @@ case_table=(
   "smoke_coawst|inputs_OCCAMS_smoke|driver.remap_donor_fill=coawst"
   "twoway|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.fixed_dt=10.0;remora.fixed_dt=20.0;remora.ndtfast=20"
   "twoway_timing|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.plot_int_1=-1;remora.plot_int=-1;driver.plot_int_exchange=-1"
+  "twoway_fine|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.fixed_dt=10.0;remora.fixed_dt=20.0;remora.ndtfast=20;driver.exchange_resolution=finest;amr.max_level=1;amr.n_error_buf=0;erf.refinement_indicators=box1;erf.box1.max_level=1;erf.box1.in_box_lo=500000 600000;erf.box1.in_box_hi=800000 900000;remora.refinement_indicators=box1;remora.box1.max_level=1;remora.box1.in_box_lo=500000 600000;remora.box1.in_box_hi=800000 900000"
 )
 default_cases=(smoke smoke_ring smoke_coawst twoway)
 
