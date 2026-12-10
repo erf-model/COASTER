@@ -524,6 +524,29 @@ elseif(COASTER_ENABLE_TESTS)
     )
   endif()
 
+  # The same patch with driver.exchange_resolution = finest: each solver's level 1 exchanges
+  # with the other's (cmake/run_fine_exchange.cmake)
+  if(COASTER_ENABLE_MPI AND MPIEXEC_EXECUTABLE AND FCOMPARE_EXE)
+    add_test(
+      NAME reproducer_fine_exchange
+      COMMAND
+        "${CMAKE_COMMAND}"
+        -DCOASTER_EXE=${COASTER_EXE}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}
+        -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
+        -DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+        -DFCOMPARE_EXE=${FCOMPARE_EXE}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_fine_exchange.cmake"
+    )
+    set_tests_properties(reproducer_fine_exchange
+      PROPERTIES
+        LABELS "reproducer;coupling;amr;parallel"
+        PROCESSORS 2
+    )
+  endif()
+
   # On a cold start with two atmosphere substeps per exchange, the averaged
   # atmos->ocean forcing must equal the atmosphere state after its first
   # substep. See issue #18.
