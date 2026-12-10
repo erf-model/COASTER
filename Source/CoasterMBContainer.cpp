@@ -4485,7 +4485,9 @@ CoasterMBContainer::AdvanceBlocksWithCallbacks (const MutableStateFn& pack_surfa
                                                            const ConstStateFn& apply_atmos_states,
                                                            int ocean_steps)
 {
-    BL_PROFILE("Driver::Build_Comm_Metadata");
+    // The whole coupled time loop: ERF, REMORA and the coupler together. Its inclusive
+    // time minus Driver::ERF_Step and REMORA::EvolveOneStep() is the coupler's share.
+    BL_PROFILE("Driver::Coupled_Loop");
     if (m_use_two_way_coupling) {
         PrintDiagnostics("Initial ocean->atmos cache", m_ocean_to_atmos,
                          m_ocean_to_atmos_names, true);
@@ -4610,7 +4612,6 @@ CoasterMBContainer::AdvanceBlocksWithCallbacks (const MutableStateFn& pack_surfa
             }
             const amrex::Real atm_time = m_atm_tick * m_erf_dt;
 
-            BL_PROFILE("Driver::Time_Interpolate");
             // Once per exchange: the ocean state does not change between the
             // substeps, and ERF keeps what it is given (the SST and the current
             // are held in ERF's own arrays, which its surface layer reads every
@@ -4623,7 +4624,11 @@ CoasterMBContainer::AdvanceBlocksWithCallbacks (const MutableStateFn& pack_surfa
                         std::to_string(atm_time));
                 apply_ocean_surface_state(m_ocean_to_atmos, atm_time, global_ocean_step);
             }
+            // One ERF step and nothing else: the surface hand-off above and the
+            // averaging pack below are timed by their own Driver:: regions.
+            BL_PROFILE_VAR("Driver::ERF_Step", erf_step);
             const amrex::Real dt_used = ERFEvolveOneStep(m_erf, atm_time, m_erf_dt);
+            BL_PROFILE_VAR_STOP(erf_step);
             if (dt_used == amrex::Real(0.0)) {
                 amrex::Print() << "ERF returned dt=0 before the driver completed the planned"
                                     << " atmosphere subcycling schedule."
