@@ -630,15 +630,6 @@ struct RemapStagingPlan
     amrex::BoxArray node_ba;   // nodal: corner coordinates
     amrex::BoxArray cell_ba;   // cell-centered: land mask and remapped fields
 
-    // Per REMORA box d, in the active remap frame:
-    //   box_bbox_lo/hi[2*d], [2*d+1]  the grown lon/lat bounding box used to
-    //                                 select staged ERF boxes.
-    //   box_has_erf_overlap[d]        0 when cell_ba[d] is the one-cell corner
-    //                                 placeholder rather than a real region.
-    amrex::Vector<amrex::Real> box_bbox_lo;
-    amrex::Vector<amrex::Real> box_bbox_hi;
-    amrex::Vector<char>        box_has_erf_overlap;
-
     // Staged copies, living on the REMORA DistributionMapping.
     std::unique_ptr<amrex::MultiFab> node_mf;
     std::unique_ptr<amrex::MultiFab> land_mf;
@@ -1807,6 +1798,158 @@ ExtendCornerMeshOneRing (amrex::MultiFab& node_mf, const amrex::Box& node_domain
         }
     }
 }
+
+// One wet destination cell that needs a coawst donor. The caller fills the
+// location and the search point; FindNearestWetSources fills the result.
+struct DonorQuery
+{
+    // Where the stencil goes: the MFIter index of the destination box and the
+    // cell within it.
+    int box = -1;
+    int i = 0;
+    int j = 0;
+    // Destination centroid and the cos(latitude) that scales longitude
+    // differences in the search metric.
+    amrex::Real x = 0.0;
+    amrex::Real y = 0.0;
+    amrex::Real cos_lat = 1.0;
+    // Result: the donor's global ID over the source domain (-1 when the source
+    // has no non-land cell at all), its squared distance, and the squared
+    // diagonal of its control volume in the same metric.
+    amrex::Long gid = -1;
+    amrex::Real d2 = 0.0;
+    amrex::Real diag2 = 0.0;
+};
+
+// Nearest non-land source cell for every query, searched over the whole source
+// domain, as COAWST's check_weights (Lib/SCRIP_COAWST/scrip.f:343) scans its
+// whole source grid. The answer depends on neither solver's box layout.
+// Collective: every rank must call it, with or without queries.
+//
+// Every rank gets every query, scans the non-land cells of its own source boxes,
+// and the per-query minimum is then reduced. The order is lexicographic on
+// (distance^2, global ID), not on distance alone. Exact ties are common on a
+// structured grid -- a destination centroid midway between two source centroids
+// gives bitwise-equal d2 -- and ESMF and YAC both break nearest-neighbor ties by
+// smallest global ID for this reason ("if two points are equally close, then the
+// point with the smallest sequence index is arbitrarily used"). The comparison is
+// exact on purpose: d2 for a given source cell is computed from the same node
+// values by the same expression on whichever rank owns it.
+//
+// The scan is a brute-force pass over the local source cells for each query.
+// It runs once per weight build, and only for wet destination cells that
+// overlap source land alone.
+void
+FindNearestWetSources (amrex::Vector<DonorQuery>& queries,
+                       const amrex::MultiFab& src_node,
+                       const amrex::MultiFab& src_land,
+                       const amrex::Box& src_domain)
+{
+    using namespace amrex;
+
+    const int nprocs = ParallelDescriptor::NProcs();
+    const int me = ParallelDescriptor::MyProc();
+
+    // Every rank's query count, then the queries themselves. A sum over arrays
+    // that are zero outside each rank's own slice is an exact all-gather.
+    Vector<Long> counts(nprocs, 0);
+    counts[me] = static_cast<Long>(queries.size());
+    ParallelDescriptor::ReduceLongSum(counts.dataPtr(), nprocs);
+    Long offset = 0;
+    for (int p = 0; p < me; ++p) { offset += counts[p]; }
+    Long total = 0;
+    for (int p = 0; p < nprocs; ++p) { total += counts[p]; }
+    if (total == 0) { return; }
+
+    constexpr int nq = 3;   // x, y, cos_lat
+    Vector<Real> all_q(nq * total, Real(0.0));
+    for (int k = 0; k < static_cast<int>(queries.size()); ++k) {
+        all_q[nq*(offset+k)    ] = queries[k].x;
+        all_q[nq*(offset+k) + 1] = queries[k].y;
+        all_q[nq*(offset+k) + 2] = queries[k].cos_lat;
+    }
+    ParallelDescriptor::ReduceRealSum(all_q.dataPtr(), static_cast<int>(all_q.size()));
+
+    // This rank's non-land source cells: centroid, global ID and the width and
+    // height of the control volume's bounding box.
+    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
+        src_node.boxArray() == convert(src_land.boxArray(), IntVect(1,1,0)) &&
+        src_node.DistributionMap() == src_land.DistributionMap(),
+        "FindNearestWetSources: source corner mesh and land mask must share a layout.");
+    RequireHostAccess("FindNearestWetSources", src_node, src_land);
+    Vector<Real> sx, sy, sw, sh;
+    Vector<Long> sgid;
+    for (MFIter mfi(src_land); mfi.isValid(); ++mfi) {
+        const Box bx = mfi.validbox();
+        auto const& land = src_land.const_array(mfi);
+        auto const& node = src_node.const_array(mfi);
+        for (int j = bx.smallEnd(1); j <= bx.bigEnd(1); ++j) {
+            for (int i = bx.smallEnd(0); i <= bx.bigEnd(0); ++i) {
+                if (land(i,j,0) >= Real(0.5)) { continue; }
+                const Vector<Point2D> poly =
+                    ExtractCellQuadFromCoords(i, j, Array4<const Real>(node, 0),
+                                              Array4<const Real>(node, 1));
+                Real cx = 0.0, cy = 0.0;
+                for (const auto& p : poly) { cx += p.x; cy += p.y; }
+                cx /= static_cast<Real>(poly.size());
+                cy /= static_cast<Real>(poly.size());
+                const PlanarBBox bb = BBoxOfPolygon(poly);
+                sx.push_back(cx);
+                sy.push_back(cy);
+                sw.push_back(bb.xhi - bb.xlo);
+                sh.push_back(bb.yhi - bb.ylo);
+                sgid.push_back(FlatIndexInBox(src_domain, i, j, src_domain.smallEnd(2)));
+            }
+        }
+    }
+
+    constexpr Long no_gid = std::numeric_limits<Long>::max();
+    Vector<Real> best_d2(total, std::numeric_limits<Real>::max());
+    Vector<Long> best_gid(total, no_gid);
+    Vector<int>  best_c(total, -1);
+    const int ncells = static_cast<int>(sgid.size());
+    for (Long q = 0; q < total; ++q) {
+        const Real qx = all_q[nq*q], qy = all_q[nq*q + 1], cos_lat = all_q[nq*q + 2];
+        for (int c = 0; c < ncells; ++c) {
+            const Real dx = (sx[c] - qx) * cos_lat;
+            const Real dy = (sy[c] - qy);
+            const Real d2 = dx*dx + dy*dy;
+            if (d2 < best_d2[q] || (d2 == best_d2[q] && sgid[c] < best_gid[q])) {
+                best_d2[q] = d2;
+                best_gid[q] = sgid[c];
+                best_c[q] = c;
+            }
+        }
+    }
+
+    // Lexicographic minimum across ranks: the smallest d2 first, then the
+    // smallest ID among the ranks that reached it.
+    Vector<Real> min_d2 = best_d2;
+    ParallelDescriptor::ReduceRealMin(min_d2.dataPtr(), static_cast<int>(total));
+    Vector<Long> min_gid(total);
+    for (Long q = 0; q < total; ++q) {
+        min_gid[q] = (best_d2[q] == min_d2[q]) ? best_gid[q] : no_gid;
+    }
+    ParallelDescriptor::ReduceLongMin(min_gid.dataPtr(), static_cast<int>(total));
+
+    // The winner's diagonal, from the one rank that owns the winning cell.
+    Vector<Real> diag2(total, Real(-1.0));
+    for (Long q = 0; q < total; ++q) {
+        if (min_gid[q] != no_gid && best_gid[q] == min_gid[q]) {
+            const int c = best_c[q];
+            const Real w = sw[c] * all_q[nq*q + 2];
+            diag2[q] = w*w + sh[c]*sh[c];
+        }
+    }
+    ParallelDescriptor::ReduceRealMax(diag2.dataPtr(), static_cast<int>(total));
+
+    for (int k = 0; k < static_cast<int>(queries.size()); ++k) {
+        const Long q = offset + k;
+        queries[k].gid   = (min_gid[q] == no_gid) ? Long(-1) : min_gid[q];
+        queries[k].d2    = min_d2[q];
+        queries[k].diag2 = diag2[q];
+    }
+}
 }
 
 void
@@ -2216,21 +2359,16 @@ CoasterMBContainer::ResolveDonorFillMode ()
         << "driver.remap_donor_fill=withhold, instead leaves these cells to the per-lane "
         << "fallbacks in ApplyConservativeRemap and reports them uncovered.\n";
 
-    // Say plainly what the bounds do and do not buy, so nobody reads the clip as
-    // a rank-invariance guarantee it does not deliver.
+    // Say plainly which cells are filled and how far a donor may be.
     amrex::Print()
-        << "[driver] remap: coawst donors are restricted to source cells whose centroid lies "
-        << "inside the destination box's own grown lon/lat bounding box, and to within "
+        << "[driver] remap: coawst donors are searched for only for wet cells that overlap "
+        << "ERF land alone; wet cells beyond the ERF footprint keep the fallback. The donor is "
+        << "the nearest non-land ERF cell in the whole ERF domain, so the choice does not "
+        << "depend on either solver's box layout, and it is accepted only within "
         << "driver.remap_donor_max_diagonals=" << m_remap_donor_max_diagonals
-        << " donor diagonals of the destination centroid; destination boxes with no "
-        << "geographic source overlap are not donor-filled at all. The geographic clip "
-        << "removes the ERF decomposition from the donor choice, because every source cell "
-        << "inside that bounding box is staged under every ERF decomposition. It does NOT "
-        << "remove the REMORA decomposition: the bounding box is itself per-REMORA-box, so a "
-        << "destination cell near its edge can have the same donor accepted under one REMORA "
-        << "box layout and rejected under another. The acceptance radius has no precedent in "
-        << "any production coupler -- ESMF's nearest-source search is explicitly unbounded -- "
-        << "and is a deliberate departure.\n";
+        << " donor diagonals of the destination centroid. That acceptance radius has no "
+        << "precedent in any production coupler -- ESMF's nearest-source search is explicitly "
+        << "unbounded -- and is a deliberate departure.\n";
 
     if (!m_remap_spherical) {
         amrex::Print() << "[driver] remap: driver.remap_donor_fill=coawst has no effect in the "
@@ -2461,9 +2599,7 @@ CoasterMBContainer::BuildERFStagingPlan ()
     RequireHostAccess("BuildERFStagingPlan", *remora_lon, *remora_lat);
     for (MFIter mfi(*remora_lon); mfi.isValid(); ++mfi) {
         const int b = mfi.index();
-        // One extra node ring of margin around the box's rho cells. This also
-        // sets G(B), the donor-search clip, so changing it changes donor-filled
-        // weights.
+        // One extra node ring of margin around the box's rho cells.
         const Box nbx = grow(mfi.validbox(), IntVect(1,1,0)) & remora_lon->boxArray().minimalBox();
         auto const& lon = remora_lon->const_array(mfi);
         auto const& lat = remora_lat->const_array(mfi);
@@ -2481,17 +2617,10 @@ CoasterMBContainer::BuildERFStagingPlan ()
 
     // Every rank now derives the same staging BoxArray.
     BoxList cell_bl, node_bl;
-    plan.box_bbox_lo.resize(2 * n_remora_boxes);
-    plan.box_bbox_hi.resize(2 * n_remora_boxes);
-    plan.box_has_erf_overlap.resize(n_remora_boxes);
     for (int d = 0; d < n_remora_boxes; ++d) {
         PlanarBBox remora_bb;
         remora_bb.xlo = remora_lo[2*d  ]; remora_bb.xhi = remora_hi[2*d  ];
         remora_bb.ylo = remora_lo[2*d+1]; remora_bb.yhi = remora_hi[2*d+1];
-        plan.box_bbox_lo[2*d  ] = remora_bb.xlo;
-        plan.box_bbox_hi[2*d  ] = remora_bb.xhi;
-        plan.box_bbox_lo[2*d+1] = remora_bb.ylo;
-        plan.box_bbox_hi[2*d+1] = remora_bb.yhi;
 
         Box need;
         for (int s = 0; s < n_erf_boxes; ++s) {
@@ -2502,7 +2631,6 @@ CoasterMBContainer::BuildERFStagingPlan ()
             need = need.ok() ? minBox(need, erf_cell_ba[s]) : erf_cell_ba[s];
         }
 
-        plan.box_has_erf_overlap[d] = static_cast<char>(need.ok());
         if (!need.ok()) {
             // No geographic overlap for this REMORA box. A BoxArray cannot hold
             // an empty box, so park a 1-cell placeholder inside the ERF domain;
@@ -2781,6 +2909,9 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
     amrex::Long donor_filled = 0;
     Vector<int> candidates;
     Vector<std::pair<Real,IntVect>> overlaps;
+    // Wet cells that need a coawst donor, filled by the main loop and resolved
+    // after it.
+    Vector<DonorQuery> donor_queries;
 
     MultiFab* weight_mf = m_weight_a2o_mf.get();
     iMultiFab* index_mf = m_index_a2o_mf.get();
@@ -2811,10 +2942,10 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
     index_mf->setVal(-1);
     if (donor_fill_mf) { donor_fill_mf->setVal(0); }
 
-    // Index space the source cells live in, on the ERF level-0 domain
-    // rather than on any one rank's staged region. Used only to key the
-    // donor-search tie-break below. Empty in the cartesian frame, where
-    // there is no staging plan and no donor search.
+    // Index space the source cells live in: the ERF level-0 domain. The donor
+    // search keys its tie-break on global IDs over it and decodes the winning
+    // ID back to (i,j). Empty in the cartesian frame, where there is no
+    // staging plan and no donor search.
     const Box donor_src_domain =
         m_remap_spherical ? m_staging_plan->erf_cell_domain : Box();
     // The wet mask must sit on the destination stagger (rho), or
@@ -2864,31 +2995,12 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
         SourceSearchGrid search;
         Array4<const Real> erf_node{};
         Array4<const Real> erf_land{};
-        Box erf_staged_box;
-        // Geographic bound on this destination box's donor search. G(B) is
-        // the grown lon/lat bounding box BuildERFStagingPlan used to pick
-        // the ERF boxes to stage, and donor_box_has_erf_overlap is 0 when it
-        // intersected none of them.
-        bool donor_box_has_erf_overlap = false;
-        PlanarBBox donor_box_bbox;
         if (m_remap_spherical) {
             erf_node = m_staging_plan->node_mf->const_array(mfi);
             erf_land = m_staging_plan->land_mf->const_array(mfi);
-            erf_staged_box = m_staging_plan->land_mf->boxArray()[mfi.index()];
+            const Box erf_staged_box = m_staging_plan->land_mf->boxArray()[mfi.index()];
             search.define(erf_staged_box, Array4<const Real>(erf_node, 0),
                           Array4<const Real>(erf_node, 1), m_remap_bin_cells);
-            // Same index space the erf_staged_box lookup just above uses:
-            // the staging plan's per-box vectors are indexed by REMORA box,
-            // and weight_mf's BoxArray is m_ba_ocn, so mfi.index() is that
-            // box index.
-            const int d = mfi.index();
-            AMREX_ASSERT(d < static_cast<int>(m_staging_plan->box_has_erf_overlap.size()));
-            donor_box_has_erf_overlap =
-                (m_staging_plan->box_has_erf_overlap[d] != 0);
-            donor_box_bbox.xlo = m_staging_plan->box_bbox_lo[2*d  ];
-            donor_box_bbox.xhi = m_staging_plan->box_bbox_hi[2*d  ];
-            donor_box_bbox.ylo = m_staging_plan->box_bbox_lo[2*d+1];
-            donor_box_bbox.yhi = m_staging_plan->box_bbox_hi[2*d+1];
         }
         // REMORA rho wet/dry mask, used to decide which empty destination
         // cells deserve a donor search.
@@ -2978,14 +3090,14 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
                 }
 
                 // Nearest-valid-donor fill, ported from COAWST's check_weights
-                // (Lib/SCRIP_COAWST/scrip.f:343). A wet destination cell whose
-                // overlapping source cells are all land gets no stencil at all;
-                // COAWST detects exactly this case as
-                // (dst_mask_unlim - dst_mask) == 1 and hands the cell the
-                // nearest valid donor rather than leaving it empty. Searching
-                // the staged source cells keeps this rank-local: the staged
-                // region already covers this destination box's footprint plus
-                // margin, so the donor is in hand without a cross-rank search.
+                // (Lib/SCRIP_COAWST/scrip.f:343). A wet destination cell that
+                // overlaps the source grid, but only where the source is land,
+                // gets no stencil from the clip above. COAWST detects exactly
+                // this case as (dst_mask_unlim - dst_mask) == 1 and hands the
+                // cell the nearest valid donor rather than leaving it empty.
+                // A wet cell that overlaps no source cell at all lies beyond
+                // the atmosphere's footprint and is not a donor case: it keeps
+                // the per-lane fallback, as under withhold.
                 //
                 // Only wet holes are searched. Dry holes are both uninteresting
                 // and numerous (they are the land-shadowed majority), and
@@ -2993,7 +3105,7 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
                 //
                 // Off by default (driver.remap_donor_fill=withhold), because no
                 // production coupler donor-fills an unmapped cell and because the
-                // graft below is not conservative -- ESMF refuses to combine
+                // graft is not conservative -- ESMF refuses to combine
                 // extrapolation with conservative regridding for exactly this
                 // reason. See ResolveDonorFillMode() for the full argument and
                 // for the warning the coawst mode prints. Under withhold this
@@ -3003,163 +3115,44 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
                 // uncovered, and ApplyConservativeRemap assigns that lane's
                 // fallback. Nothing else is bypassed.
                 //
-                // donor_box_has_erf_overlap excludes destination boxes whose
-                // grown geographic footprint intersected no ERF box at all.
-                // For those, erf_staged_box is not a real region: it is the
-                // one-cell placeholder BuildERFStagingPlan parks at
-                // erf_cell_domain.smallEnd(), because a BoxArray cannot hold
-                // an empty box. Without this test the search happily selects
-                // that corner and grafts a full-weight stencil, so every wet
-                // cell in such a box takes the ERF domain corner's
-                // atmospheric state -- and is then counted as covered rather
-                // than reported uncovered. A distance threshold cannot
-                // reliably reject it: two nearly-touching grids could place
-                // the corner within any radius. The recorded flag rejects it
-                // by construction instead.
-                if (m_remap_donor_fill_mode == DonorFillMode::Coawst &&
-                    overlaps.empty() && m_remap_spherical && wet_arr &&
-                    wet_arr(i,j,0) > Real(0.5) && donor_box_has_erf_overlap) {
-                    // Global source ID: row-major linear index over donor_src_domain. This
-                    // is deliberately a *domain* quantity. It contains no rank, no box
-                    // index and no reference to erf_staged_box, so two ranks that both hold
-                    // source cell (si,sj) agree on its ID under any decomposition. That is
-                    // the whole point: an MPI_MINLOC-style tie-break is only reproducible
-                    // when the key it minimizes over is a global cell ID -- feed it a rank
-                    // or a local index and the answer becomes rank-count dependent.
-                    auto donor_global_id = [&] (int si, int sj) -> long long {
-                        return static_cast<long long>(sj - donor_src_domain.smallEnd(1))
-                                 * static_cast<long long>(donor_src_domain.length(0))
-                             + static_cast<long long>(si - donor_src_domain.smallEnd(0));
-                    };
-                    Real dst_cx = 0.0, dst_cy = 0.0;
-                    for (const auto& p : remora_poly) { dst_cx += p.x; dst_cy += p.y; }
-                    dst_cx /= static_cast<Real>(remora_poly.size());
-                    dst_cy /= static_cast<Real>(remora_poly.size());
-                    // Longitude degrees are shorter than latitude degrees away
-                    // from the equator; without this the nearest donor would be
-                    // biased along the meridian.
-                    const Real cos_lat = std::max(std::cos(dst_cy * Real(M_PI) / Real(180.0)),
-                                                  Real(1.0e-6));
-
-                    // Ordering is lexicographic on (distance^2, global source
-                    // ID), not on distance alone. Exact ties are common rather
-                    // than exotic on a structured grid -- a destination cell
-                    // centered between two source cells produces bitwise-equal
-                    // d2 -- and a bare `d2 < best_d2` resolves them by scan
-                    // order, which starts at erf_staged_box.smallEnd() and so
-                    // moves with the decomposition. ESMF and YAC both break
-                    // nearest-neighbor ties by smallest global ID for exactly
-                    // this reason; ESMF documents it as "if two points are
-                    // equally close, then the point with the smallest sequence
-                    // index is arbitrarily used".
-                    //
-                    // The `d2 == best_d2` test is exact on purpose. The staged
-                    // node coordinates are exact NonLocalBC::ParallelCopy copies
-                    // of ERF's node values, so d2 for a given (si,sj) is
-                    // bitwise identical under any decomposition; ties here are
-                    // genuine ties, and a tolerance would introduce a new
-                    // ordering ambiguity rather than remove one.
-                    Real best_d2 = std::numeric_limits<Real>::max();
-                    long long best_gid = std::numeric_limits<long long>::max();
-                    IntVect best_ij(-1,-1,0);
-                    // The winning donor's own control volume, kept from the
-                    // loop for the acceptance radius below.
-                    Vector<Point2D> best_poly;
-                    for (int sj = erf_staged_box.smallEnd(1); sj <= erf_staged_box.bigEnd(1); ++sj) {
-                        for (int si = erf_staged_box.smallEnd(0); si <= erf_staged_box.bigEnd(0); ++si) {
-                            if (erf_land(si, sj, 0) >= Real(0.5)) { continue; }
-                            const Vector<Point2D> src_poly =
-                                ExtractCellQuadFromCoords(si, sj,
-                                                          Array4<const Real>(erf_node, 0),
-                                                          Array4<const Real>(erf_node, 1));
-                            if (src_poly.empty()) { continue; }
-                            Real sx = 0.0, sy = 0.0;
-                            for (const auto& p : src_poly) { sx += p.x; sy += p.y; }
-                            sx /= static_cast<Real>(src_poly.size());
-                            sy /= static_cast<Real>(src_poly.size());
-                            // Clip the candidate set to G(B). This is what
-                            // takes ERF's decomposition out of the answer,
-                            // and it is a proof rather than a heuristic: any
-                            // ERF cell whose lon/lat lies inside G(B) belongs
-                            // to some ERF box whose own geographic bounding
-                            // box intersects G(B), and BuildERFStagingPlan
-                            // minBox-unions every such ERF box into
-                            // erf_staged_box. So the surviving candidates are
-                            // exactly the in-G(B) source cells under every ERF
-                            // box layout, whatever NProcs() and
-                            // amr.max_grid_size* do to ERF. What it does not
-                            // remove is dependence on REMORA's decomposition:
-                            // G(B) is itself a per-REMORA-box quantity, so a
-                            // destination cell near the edge of G(B) can see a
-                            // donor accepted under one REMORA box layout and
-                            // rejected under another. This mode is bounded,
-                            // not proven rank-invariant.
-                            if (sx < donor_box_bbox.xlo || sx > donor_box_bbox.xhi ||
-                                sy < donor_box_bbox.ylo || sy > donor_box_bbox.yhi) {
-                                continue;
-                            }
-                            const Real dx = (sx - dst_cx) * cos_lat;
-                            const Real dy = (sy - dst_cy);
-                            const Real d2 = dx*dx + dy*dy;
-                            const long long gid = donor_global_id(si, sj);
-                            if (d2 < best_d2 || (d2 == best_d2 && gid < best_gid)) {
-                                best_d2 = d2;
-                                best_gid = gid;
-                                best_ij = IntVect(si,sj,0);
-                                best_poly = src_poly;
-                            }
+                // Here the cell is only recorded. The donor itself is found
+                // after this loop by a search over the whole ERF domain, which
+                // needs every rank's queries at once.
+                if (donor_fill_can_run && overlaps.empty() && wet_arr &&
+                    wet_arr(i,j,0) > Real(0.5)) {
+                    // The staged region holds every ERF cell that overlaps this
+                    // destination cell, under any decomposition: the cell lies
+                    // inside its box's grown footprint, and the staging plan
+                    // stages every ERF box whose bounds meet that footprint. So
+                    // the answer below is the same for every layout. Water
+                    // candidates were already clipped above and gave no area.
+                    bool overlaps_source_land = false;
+                    for (const int item : candidates) {
+                        const IntVect erf_ij = search.itemIndex(item);
+                        if (erf_land(erf_ij[0], erf_ij[1], 0) < Real(0.5)) { continue; }
+                        const Vector<Point2D> erf_poly =
+                            ExtractCellQuadFromCoords(erf_ij[0], erf_ij[1],
+                                                      Array4<const Real>(erf_node, 0),
+                                                      Array4<const Real>(erf_node, 1));
+                        if (ClippedArea(remora_poly, erf_poly) > 0.0) {
+                            overlaps_source_land = true;
+                            break;
                         }
                     }
-
-                    if (best_ij[0] >= 0) {
-                        // Acceptance radius, measured against the diagonal of
-                        // the donor's own control volume in the same
-                        // cos(latitude)-corrected metric the search used.
-                        // Taken from the polygon the loop already built.
-                        //
-                        // Unlike the geographic clip above this is a
-                        // heuristic, and it is a deliberate departure from
-                        // precedent rather than borrowed practice: no
-                        // production coupler bounds a nearest-source fill by
-                        // distance. ESMF's NEAREST_STOD is explicitly
-                        // unbounded -- it queries its process directory with
-                        // an infinite box when no local candidate exists, so
-                        // it always finds the globally nearest source -- and
-                        // creep fill bounds by iteration count instead. The
-                        // default of 3 diagonals is uncalibrated.
-                        //
-                        // Applied uniformly, not conditioned on whether this
-                        // destination box was partially or fully uncovered,
-                        // because the rank dependence exists in both cases.
-                        // (Zero-overlap boxes are already excluded above, so
-                        // in practice this governs the partially covered
-                        // case.)
-                        const PlanarBBox donor_bb = BBoxOfPolygon(best_poly);
-                        const Real ddx = (donor_bb.xhi - donor_bb.xlo) * cos_lat;
-                        const Real ddy = (donor_bb.yhi - donor_bb.ylo);
-                        const Real donor_diag2 = ddx*ddx + ddy*ddy;
-                        const Real r = m_remap_donor_max_diagonals;
-                        if (best_d2 > r * r * donor_diag2) {
-                            // Rejected. `overlaps` stays empty, the continue
-                            // below leaves the -1 index sentinel, and the cell
-                            // takes the same per-lane ERF-side fallback it
-                            // would under withhold. There is no third outcome.
-                            best_ij = IntVect(-1,-1,0);
-                        }
-                    }
-
-                    if (best_ij[0] >= 0) {
-                        // Full weight to the donor: after fracarea normalization
-                        // this cell takes the donor's value exactly.
-                        overlaps.emplace_back(remora_area, best_ij);
-                        ++donor_filled;
-                        // Mark the cell so the coverage report can separate it
-                        // from a genuinely covered one. Both this flag and
-                        // donor_filled count the same event; they differ in
-                        // that donor_filled is a raw per-box tally used only
-                        // for the one-line summary, whereas this flag is
-                        // de-duplicated across box seams downstream.
-                        donor_fill_arr(i, j, 0) = 1;
+                    if (overlaps_source_land) {
+                        DonorQuery query;
+                        query.box = mfi.index();
+                        query.i = i;
+                        query.j = j;
+                        for (const auto& p : remora_poly) { query.x += p.x; query.y += p.y; }
+                        query.x /= static_cast<Real>(remora_poly.size());
+                        query.y /= static_cast<Real>(remora_poly.size());
+                        // Longitude degrees are shorter than latitude degrees
+                        // away from the equator; without this the nearest donor
+                        // would be biased along the meridian.
+                        query.cos_lat = std::max(std::cos(query.y * Real(M_PI) / Real(180.0)),
+                                                 Real(1.0e-6));
+                        donor_queries.push_back(query);
                     }
                 }
 
@@ -3186,6 +3179,61 @@ CoasterMBContainer::BuildAtmosToOceanWeights ()
             }
         }
     }
+
+    if (donor_fill_can_run) {
+        // Collective, so every rank calls it whether or not it has queries.
+        MultiFab land_copy;
+        const MultiFab* erf_land_host = HostView(m_erf_land_mask.get(), land_copy);
+        FindNearestWetSources(donor_queries, *m_erf_node_coords, *erf_land_host,
+                              donor_src_domain);
+
+        // Queries were recorded in MFIter order, so they come back grouped by
+        // box in the same order this loop visits the boxes.
+        std::size_t q = 0;
+        for (MFIter mfi(*weight_mf); mfi.isValid(); ++mfi) {
+            auto weight_arr = weight_mf->array(mfi);
+            auto index_arr = index_mf->array(mfi);
+            auto donor_fill_arr = donor_fill_mf->array(mfi);
+            for (; q < donor_queries.size() && donor_queries[q].box == mfi.index(); ++q) {
+                const DonorQuery& query = donor_queries[q];
+                if (query.gid < 0) { continue; }   // no non-land ERF cell at all
+
+                // Acceptance radius, measured against the diagonal of the
+                // donor's own control volume in the same
+                // cos(latitude)-corrected metric the search used.
+                //
+                // This is a heuristic and a deliberate departure from
+                // precedent: no production coupler bounds a nearest-source fill
+                // by distance. ESMF's NEAREST_STOD is explicitly unbounded, and
+                // creep fill bounds by iteration count instead. The default of
+                // 3 diagonals is uncalibrated. A rejected cell takes the same
+                // per-lane ERF-side fallback it would under withhold; there is
+                // no third outcome.
+                const Real r = m_remap_donor_max_diagonals;
+                if (query.d2 > r * r * query.diag2) { continue; }
+
+                const int len0 = donor_src_domain.length(0);
+                const int si = donor_src_domain.smallEnd(0) + static_cast<int>(query.gid % len0);
+                const int sj = donor_src_domain.smallEnd(1) + static_cast<int>(query.gid / len0);
+
+                // Full weight to the donor: the cell takes the donor's value
+                // exactly.
+                weight_arr(query.i, query.j, 0, 0) = Real(1.0);
+                index_arr(query.i, query.j, 0, 0) = si;
+                index_arr(query.i, query.j, 0, 1) = sj;
+                index_arr(query.i, query.j, 0, 2) = 0;
+                max_stencil_used = std::max(max_stencil_used, 1);
+                ++donor_filled;
+                // Mark the cell so the coverage report can separate it from a
+                // genuinely covered one. donor_filled counts the same event as
+                // a raw per-box tally for the one-line summary; the flag is
+                // de-duplicated across box seams downstream.
+                donor_fill_arr(query.i, query.j, 0) = 1;
+            }
+        }
+        AMREX_ALWAYS_ASSERT(q == donor_queries.size());
+    }
+
     NormalizeWeightsAndCheckConservation(*weight_mf, *index_mf, dst_mask,
                                          donor_fill_mf, label);
 

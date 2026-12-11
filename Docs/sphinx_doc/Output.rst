@@ -28,8 +28,7 @@ Verbosity
 
 ``driver.remap_v = 2``
    Also the longitude-latitude bounding box of each staged REMORA box, one
-   line per box. This is the region the ``coawst`` donor search is restricted
-   to, so raise it when a donor choice looks wrong.
+   line per box.
 
 Warnings and the coverage summary print at any verbosity, and so do the
 donor-fill warnings: choosing a non-default mode is never silent. Raise
@@ -266,9 +265,9 @@ Selecting ``coawst`` prints two lines at any verbosity:
    nearest-neighbor stencil into the fracarea-normalized conservative matrix ...
    The resulting atmosphere->ocean operator is NOT conservative.
 
-   [driver] remap: coawst donors are restricted to source cells whose centroid lies
-   inside the destination box's own grown lon/lat bounding box, and to within
-   driver.remap_donor_max_diagonals=<r> donor diagonals ...
+   [driver] remap: coawst donors are searched for only for wet cells that overlap
+   ERF land alone; wet cells beyond the ERF footprint keep the fallback. ...
+   accepted only within driver.remap_donor_max_diagonals=<r> donor diagonals ...
 
 In the cartesian frame a third line says the request has no effect:
 

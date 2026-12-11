@@ -162,27 +162,22 @@ runs in the cartesian frame.
 Bounds on the donor search
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Three restrictions apply, in this order. Only the first two are principled.
+Three rules decide which cells are filled and from where. Only the first two
+are principled.
 
-#. **A destination box with no geographic overlap with ERF is not
-   donor-filled at all.** Its staged ERF region is a one-cell placeholder at
-   the ERF domain corner, because a ``BoxArray`` cannot hold an empty box.
-   Without this rule every wet cell in the box would take the atmospheric
-   state of the ERF domain corner. The box is rejected on a recorded flag
-   rather than a distance threshold, because no threshold rejects it reliably.
+#. **Only cells that overlap ERF land alone are filled.** A wet REMORA cell is
+   searched for a donor when it overlaps at least one ERF cell but every
+   overlapped ERF cell is land. This is the case COAWST's ``check_weights``
+   detects as ``dst_mask_unlim - dst_mask == 1``. A wet cell that overlaps no
+   ERF cell at all lies beyond the atmosphere's footprint and keeps the
+   per-lane fallback.
 
-#. **Candidates are restricted to the destination box's own grown
-   longitude-latitude bounding box.** Every ERF cell inside that box belongs to
-   an ERF box whose bounding box intersects it, and the staging plan includes
-   every such ERF box, so the candidate set is identical under every ERF
-   decomposition.
-
-   It does not remove dependence on REMORA's decomposition. The bounding box
-   is a per-REMORA-box quantity, and a destination cell near the edge of one
-   box can have the same donor accepted under one REMORA box layout and
-   rejected under another. ``coawst`` mode is bounded and can be checked
-   empirically, but it is not proven independent of rank count; only a global
-   donor search would make it so.
+#. **The donor is the nearest non-land ERF cell in the whole ERF domain**, as
+   ``check_weights`` scans its whole source grid. Every rank receives every
+   cell that needs a donor, scans its own ERF boxes, and the nearest cell is
+   chosen by a reduction across ranks. Neither the cells that are filled nor
+   the donors they get depend on either solver's box layout or on the rank
+   count.
 
 #. **An acceptance radius**, ``driver.remap_donor_max_diagonals`` (default
    3.0), measured in multiples of the donor cell's own diagonal, in the same
@@ -204,6 +199,10 @@ Ties in the donor search are broken by the smallest global source index, as
 ESMF and YAC do, rather than by scan order. Exact ties are common on a
 structured grid (a destination cell centered between two source cells gives
 bitwise-equal distances), and scan order depends on the decomposition.
+
+The search scans every non-land ERF cell for every cell that needs a donor.
+It runs once, when the weights are built, and only coastal cells where the
+two land masks disagree need it.
 
 Comparing with SCRIP weights
 ----------------------------
