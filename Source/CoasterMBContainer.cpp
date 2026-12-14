@@ -1762,7 +1762,17 @@ CoasterMBContainer::NormalizeWeightsAndCheckConservation (amrex::MultiFab& weigh
                            << "reported uncovered and take the per-lane ApplyConservativeRemap "
                            << "fallbacks.\n";
         }
-        if (n_wet_uncovered > 0) {
+        if (n_wet_uncovered > 0 && covered_frac != nullptr) {
+            // A finer level: an uncovered cell takes the level below's value in the blend
+            const IntVect ex = wet_uncovered_example.example(stagger_domain);
+            amrex::Print() << "[driver] remap (" << label << "): " << n_wet_uncovered
+                           << " of " << n_wet << " REMORA wet cells (e.g. REMORA (" << ex[0]
+                           << "," << ex[1] << "); " << wet_uncovered_example.extent()
+                           << ") have no ERF water source overlap on this level. Their covered "
+                           << "fraction is 0, so they keep the values filled from the level "
+                           << "below. Expect these where REMORA's refined region reaches past "
+                           << "ERF's, or along coastlines where the land masks disagree.\n";
+        } else if (n_wet_uncovered > 0) {
             const IntVect ex = wet_uncovered_example.example(stagger_domain);
             amrex::Print() << "[driver] WARNING remap (" << label << "): " << n_wet_uncovered
                            << " of " << n_wet << " REMORA wet cells (e.g. REMORA (" << ex[0]
