@@ -7,6 +7,7 @@
 #    ERF's level-1 surface temperature by much more than in its level-0 one: level 1's own
 #    exchange changes level 1 directly, and level 0 only through the average of level 1.
 # 3. REMORA's level-1 surface fluxes in the flux contract are not zero.
+# 5. The exchange plotfiles carry level 1 and the fraction of each cell the remap covered.
 # 4. Different numbers of levels in the two solvers, and a regrid interval, stop the run
 #    with a message naming the reason.
 
@@ -92,7 +93,19 @@ endfunction()
 
 # 1 and 2. The state contract, exchanging on level 0 only and on both levels
 _run_case(level0 TRUE _log "driver.atm2ocn_mode=state")
-_run_case(finest TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest")
+_run_case(finest TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
+  "driver.plot_int_exchange=1")
+foreach(_dir exchange_a2o00001 exchange_o2a00001)
+  set(_hdr "${_work_dir}/finest/${_dir}/Header")
+  if(NOT EXISTS "${_work_dir}/finest/${_dir}/Level_1/Cell_H" OR NOT EXISTS "${_hdr}")
+    message(FATAL_ERROR "The exchange plotfile ${_dir} has no level 1")
+  endif()
+  file(STRINGS "${_hdr}" _vars)
+  list(FIND _vars "cover" _icover)
+  if(_icover LESS 0)
+    message(FATAL_ERROR "The exchange plotfile ${_dir} has no cover field")
+  endif()
+endforeach()
 file(READ "${_log}" _contents)
 if(NOT _contents MATCHES "remap weights for level 1")
   message(FATAL_ERROR "driver.exchange_resolution=finest built no level-1 weights:\n${_contents}")

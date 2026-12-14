@@ -4265,6 +4265,17 @@ CoasterMBContainer::WriteExchangePlotfiles (amrex::Real o2a_time,
     ValidateFields("Exchange validation atmos->ocean",
                    m_atmos_to_ocean_active, m_atmos_to_ocean_active_names, a2o_time, ocean_step,
                    false);
+    // Finer levels: the solvers' masks are level-0 layouts, so these reductions are unmasked
+    for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+        const std::string suffix = " level " + std::to_string(lev);
+        if (m_use_two_way_coupling) {
+            ValidateFields(("Exchange validation ocean->atmos" + suffix).c_str(),
+                           m_fine[lev].o2a, m_ocean_to_atmos_names, o2a_time, ocean_step, true);
+        }
+        ValidateFields(("Exchange validation atmos->ocean" + suffix).c_str(),
+                       m_fine[lev].a2o_active, m_atmos_to_ocean_active_names, a2o_time,
+                       ocean_step, false);
+    }
 
     if (m_use_two_way_coupling) {
         WriteExchangePlotfile(m_plot_file_exchange_o2a,
@@ -4321,8 +4332,43 @@ CoasterMBContainer::WriteExchangePlotfile (
     }
 
     const std::string plotfilename = amrex::Concatenate(prefix, static_cast<int>(ocean_step), 5);
-    amrex::WriteSingleLevelPlotfile(plotfilename, plot_mf, names, geom, time,
-                                    static_cast<int>(ocean_step));
+    const int finest = FineExchangeFinestLevel();
+    if (finest == 0) {
+        amrex::WriteSingleLevelPlotfile(plotfilename, plot_mf, names, geom, time,
+                                        static_cast<int>(ocean_step));
+    } else {
+        // With the exchange on the finer levels, one level per exchange level, each on the
+        // receiving solver's layout of that level, and the fraction of each cell the remap
+        // covered ("cover", 1 on level 0)
+        amrex::Vector<std::string> level_names = names;
+        level_names.push_back("cover");
+        amrex::Vector<amrex::MultiFab> levels(finest + 1);
+        amrex::Vector<amrex::Geometry> geoms(finest + 1);
+        amrex::Vector<amrex::IntVect> ratios(finest);
+        amrex::Vector<int> steps(finest + 1, static_cast<int>(ocean_step));
+        levels[0].define(plot_ba, plot_mf.DistributionMap(), ncomp + 1, 0);
+        amrex::MultiFab::Copy(levels[0], plot_mf, 0, 0, ncomp, 0);
+        levels[0].setVal(1.0, ncomp, 1);
+        geoms[0] = geom;
+        for (int lev = 1; lev <= finest; ++lev) {
+            const auto& F = m_fine[lev];
+            const amrex::Vector<amrex::MultiFab*>& lanes = ocean_to_atmos ? F.o2a : F.a2o_active;
+            const amrex::MultiFab* cover = ocean_to_atmos ? F.cover_o2a.get() : F.cover_a2o.get();
+            AMREX_ALWAYS_ASSERT(static_cast<int>(lanes.size()) == ncomp && cover != nullptr);
+            levels[lev].define(cover->boxArray(), cover->DistributionMap(), ncomp + 1, 0);
+            for (int comp = 0; comp < ncomp; ++comp) {
+                AMREX_ALWAYS_ASSERT(lanes[comp] != nullptr);
+                amrex::MultiFab::Copy(levels[lev], *lanes[comp], 0, comp, 1, 0);
+            }
+            amrex::MultiFab::Copy(levels[lev], *cover, 0, ncomp, 1, 0);
+            geoms[lev] = ocean_to_atmos ? F.geom_atm : F.geom_ocn;
+            const amrex::IntVect& r = ocean_to_atmos ? m_atm_refinement.ref_ratio[lev-1]
+                                                     : m_ocn_refinement.ref_ratio[lev-1];
+            ratios[lev-1] = amrex::IntVect(AMREX_D_DECL(r[0], r[1], 1));
+        }
+        amrex::WriteMultiLevelPlotfile(plotfilename, finest + 1, amrex::GetVecOfConstPtrs(levels),
+                                       level_names, geoms, time, steps, ratios);
+    }
     // Written after the plotfile so the directory exists.
     WriteExchangeInfo(plotfilename, fields, names, time, ocean_time, dt_ocn, ocean_step,
                       ocean_to_atmos);
