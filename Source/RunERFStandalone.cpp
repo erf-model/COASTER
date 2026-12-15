@@ -71,31 +71,39 @@ InitERFSolver (void* erf_handle)
     static_cast<ERF*>(erf_handle)->InitData();
 }
 
+int
+ERFFinestLevel (void* erf_handle)
+{
+    return static_cast<ERF*>(erf_handle)->finestLevel();
+}
+
 void
 ERFGetOceanToAtmosSurfaceLayout (void* erf_handle,
                                 amrex::BoxArray& ba,
-                                amrex::DistributionMapping& dm)
+                                amrex::DistributionMapping& dm,
+                                int lev)
 {
-    static_cast<ERF*>(erf_handle)->GetOceanToAtmosSurfaceLayout(ba, dm);
+    static_cast<ERF*>(erf_handle)->GetOceanToAtmosSurfaceLayout(ba, dm, lev);
 }
 
 void
 ERFGetOceanToAtmosCellCenterLonLat (void* erf_handle,
                                    const amrex::MultiFab** lon_cc,
-                                   const amrex::MultiFab** lat_cc)
+                                   const amrex::MultiFab** lat_cc,
+                                   int lev)
 {
     const amrex::MultiFab* lon = nullptr;
     const amrex::MultiFab* lat = nullptr;
-    static_cast<ERF*>(erf_handle)->GetOceanToAtmosCellCenterLonLat(lon, lat);
+    static_cast<ERF*>(erf_handle)->GetOceanToAtmosCellCenterLonLat(lon, lat, lev);
     if (lon_cc) { *lon_cc = lon; }
     if (lat_cc) { *lat_cc = lat; }
 }
 
 void
-ERFGetLandMask (void* erf_handle, const amrex::iMultiFab** is_land)
+ERFGetLandMask (void* erf_handle, const amrex::iMultiFab** is_land, int lev)
 {
     const amrex::iMultiFab* lmask = nullptr;
-    static_cast<ERF*>(erf_handle)->GetLandMask(lmask);
+    static_cast<ERF*>(erf_handle)->GetLandMask(lmask, lev);
     if (is_land) { *is_land = lmask; }
 }
 
@@ -123,16 +131,28 @@ ERFApplyOceanSurfaceState (void* erf_handle,
 }
 
 void
+ERFApplyOceanSurfaceStateOnLevels (void* erf_handle,
+                                  const amrex::Vector<amrex::Vector<amrex::MultiFab*>>& state,
+                                  const amrex::Vector<const amrex::iMultiFab*>& erf_coverage,
+                                  const amrex::Vector<const amrex::MultiFab*>& cover_fraction,
+                                  amrex::Real time)
+{
+    static_cast<ERF*>(erf_handle)->ApplyOceanSurfaceStateOnLevels(state, erf_coverage,
+                                                                  cover_fraction, time);
+}
+
+void
 ERFPackAtmosphericStates (void* erf_handle,
                          amrex::Vector<amrex::MultiFab*>& states,
                          amrex::Real time,
                          const amrex::MultiFab& weight_mf,
                          const amrex::iMultiFab& index_mf,
                          int max_stencil_size,
-                         const amrex::MultiFab* dst_mskr)
+                         const amrex::MultiFab* dst_mskr,
+                         int lev)
 {
     static_cast<ERF*>(erf_handle)->PackAtmosphericStates(
-        states, time, weight_mf, index_mf, max_stencil_size, dst_mskr);
+        states, time, weight_mf, index_mf, max_stencil_size, dst_mskr, lev);
 }
 
 void
