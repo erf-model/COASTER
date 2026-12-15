@@ -3761,7 +3761,14 @@ CoasterMBContainer::BuildOceanToAtmosWeights (const RemapLevel& level)
             MultiFab mskr_copy;
             const MultiFab* remora_mskr = HostView(remora_mskr_dev, mskr_copy);
 
-            const Box remora_cell_domain = level.geom_ocn.Domain();
+            // The lookup spans REMORA's cells on the level: on a finer level, the bounding
+            // box of its boxes rather than the whole refined domain
+            Box remora_cell_domain = level.geom_ocn.Domain();
+            if (!level.ocn_cells.empty()) {
+                const Box bb = level.ocn_cells.minimalBox();
+                remora_cell_domain.setSmall(0, bb.smallEnd(0)).setBig(0, bb.bigEnd(0))
+                                  .setSmall(1, bb.smallEnd(1)).setBig(1, bb.bigEnd(1));
+            }
             const bool use_remora_mskr =
                 remora_mskr != nullptr &&
                 remora_mskr->boxArray().ixType() == IndexType::TheCellType();
