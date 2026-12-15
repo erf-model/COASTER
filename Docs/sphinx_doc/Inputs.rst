@@ -160,7 +160,21 @@ the run would have. A checkpoint with more levels than the solver's
 ``max_level`` stops the run. One with fewer levels gets a warning and runs on
 those, until the solver regrids. See :ref:`CheckpointRestart`.
 
-The fields are exchanged on level 0 of each solver:
+``driver.exchange_resolution`` sets which levels exchange fields:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 18 50
+
+   * - Parameter
+     - Default
+     - Meaning
+   * - ``driver.exchange_resolution``
+     - ``level0``
+     - ``level0``: only level 0 of each solver exchanges fields. ``finest``:
+       each level of one solver exchanges with the same level of the other.
+
+With ``level0``:
 
 * Before sending, each solver averages its finer levels down onto level 0, so
   level 0 holds the mean of the finer level under it. In the flux contract
@@ -171,6 +185,30 @@ The fields are exchanged on level 0 of each solver:
   forcing. In the flux contract the stress and tracer fluxes are then masked
   with each level's own land mask. ERF gives each cell of a finer level the
   SST, surface current and coverage of the level-0 cell it lies in.
+
+With ``finest``, level 0 exchanges as above, and each finer level then puts its
+own remapped values over the ones it took from the level below:
+
+* A cell that the other solver's grids on that level fully cover is replaced.
+* A cell they do not reach keeps the value from the level below.
+* A cell at the edge of the other solver's refined region is only partly
+  covered. It takes the average of the two, weighted by the covered area. Land
+  in the other solver's grid counts as covered.
+
+This suits runs that refine about the same region in both solvers; the two
+finer grids need not line up. It has these requirements:
+
+* Both solvers must have the same number of levels at startup.
+* The grids must not change, since each level's weights are built once. A
+  positive ``amr.regrid_int``, ``erf.regrid_int`` or ``remora.regrid_int``
+  stops the run.
+* The refinement boxes are given in each solver's own x and y. If the two grids
+  use different map projections, the same numbers are different places, so
+  compare the two regions in longitude and latitude.
+
+REMORA does not refine land unless its refinement box sets ``tag_land = true``,
+so its finer grids can end at the coast. ERF cells there are then partly
+covered.
 
 .. _sec:DriverParameters:
 

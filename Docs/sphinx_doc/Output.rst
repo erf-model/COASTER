@@ -28,8 +28,7 @@ Verbosity
 
 ``driver.remap_v = 2``
    Also the longitude-latitude bounding box of each staged REMORA box, one
-   line per box. This is the region the ``coawst`` donor search is restricted
-   to, so raise it when a donor choice looks wrong.
+   line per box.
 
 Warnings and the coverage summary print at any verbosity, and so do the
 donor-fill warnings: choosing a non-default mode is never silent. Raise
@@ -266,9 +265,9 @@ Selecting ``coawst`` prints two lines at any verbosity:
    nearest-neighbor stencil into the fracarea-normalized conservative matrix ...
    The resulting atmosphere->ocean operator is NOT conservative.
 
-   [driver] remap: coawst donors are restricted to source cells whose centroid lies
-   inside the destination box's own grown lon/lat bounding box, and to within
-   driver.remap_donor_max_diagonals=<r> donor diagonals ...
+   [driver] remap: coawst donors are searched for only for wet cells that overlap
+   ERF land alone; wet cells beyond the ERF footprint keep the fallback. ...
+   accepted only within driver.remap_donor_max_diagonals=<r> donor diagonals ...
 
 In the cartesian frame a third line says the request has no effect:
 
@@ -365,13 +364,19 @@ Each plotfile directory contains an ``exchange_info`` file that records each lan
 time-averaged. Plotfiles of time-averaged fields are stamped at the interval
 midpoint.
 
+With ``driver.exchange_resolution = finest`` the plotfiles hold every level, and
+an extra field ``cover``: the fraction of each cell covered by the other
+solver's grids on that level, 0 where the cell has no remapped value. It is set
+to 1 on level 0. The finer levels hold the remapped values alone, before the
+receiving solver combines them with the level below.
+
 Remap weights
 -------------
 
 Dumping weights for comparison between runs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``driver.remap_dump_weights = 1`` writes every remap array the exchanges read
+``driver.remap_dump_weights = 1`` writes every remap array the level-0 exchanges read
 to ``remap_weights/`` in the run directory, once, after the weights are built:
 the atmosphere-to-ocean weights and indices (``a2o_weight``, ``a2o_index``),
 the ``coawst`` donor flags (``a2o_donor_fill``) when that search ran, and on

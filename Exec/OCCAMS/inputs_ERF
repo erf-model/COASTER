@@ -116,6 +116,11 @@ erf.most.surf_moist     = 0.0
 
 # WRF namelist time_step=10s.
 erf.fixed_dt = 10.0
+# Keep that step. By default ERF lowers a fixed dt that exceeds its CFL limit,
+# min(erf.cfl, 0.8); here it would take 4.6 s, and the driver, which plans the
+# exchange cadence from erf.fixed_dt, would stop the run. ERF still warns when
+# the step exceeds the limit.
+erf.fixed_dt_cfl_limit = false
 
 erf.sum_interval = 1
 erf.v            = 1
