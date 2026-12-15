@@ -133,7 +133,8 @@ public:
         amrex::MultiFab* weight_o2a = nullptr;
         amrex::iMultiFab* index_o2a = nullptr;
         amrex::iMultiFab* valid_o2a = nullptr;
-        // The fraction of each destination cell the remap covers, written when not null
+        // Finer levels only: the fraction of each destination cell that lies under the
+        // source's cells of the level, land included; 0 where the cell has no remapped value
         amrex::MultiFab* cover_a2o = nullptr;
         amrex::MultiFab* cover_o2a = nullptr;
         // REMORA's rho wet mask and ERF's land mask on this level
@@ -255,7 +256,7 @@ private:
                                               const amrex::MultiFab* wet_mask,
                                               const amrex::iMultiFab* donor_fill,
                                               const char* label,
-                                              amrex::MultiFab* covered_frac = nullptr);
+                                              bool finer_level = false);
 
     // Decide (and report) which coordinate frame the weights are built in.
     // Aborts rather than silently degrading when exactly one side reports
