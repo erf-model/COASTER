@@ -37,8 +37,7 @@ Limitations
 * **Flux contract.** ``driver.atm2ocn_mode = flux`` works from the first
   ocean step but is less exercised than the state contract.
 * **Donor fill.** ``driver.remap_donor_fill = coawst`` is not conservative,
-  and its donor choice is not proven independent of REMORA's decomposition.
-  See :ref:`sec:DonorFill`.
+  and its acceptance radius is uncalibrated. See :ref:`sec:DonorFill`.
 * **Coverage threshold.** The default ``driver.remap_min_coverage_frac``
   follows values attributed to CESM and OASIS3-MCT that have not been checked
   against those couplers' source.

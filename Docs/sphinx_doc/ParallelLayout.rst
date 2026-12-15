@@ -79,18 +79,15 @@ this.
 
 ``remora_boxes_without_overlap`` counts REMORA boxes whose grown geographic
 footprint intersects no ERF box. Those boxes hold a placeholder staged region
-rather than a real one, and the ``coawst`` donor search refuses to fill them
-(see :ref:`sec:DonorFill`). If the count is zero, that case never arises in
-your configuration.
+rather than a real one; none of their cells overlaps ERF, so all of them keep
+the per-lane fallback. If the count is zero, that case never arises in your
+configuration.
 
 Under ``driver.remap_v = 2`` each box's footprint is printed, one line per box:
 
 .. code-block:: text
 
    [driver] remap staging box <d> bbox=[(<lon_lo>, <lat_lo>), (<lon_hi>, <lat_hi>)]
-
-That is the same region the ``coawst`` donor search restricts its candidates
-to.
 
 The staging copy is kept and reused on every exchange, not just when the
 weights are built.
@@ -112,8 +109,7 @@ MPI and OpenMP
 
 The remap weights do not depend on how boxes are assigned to ranks. They can
 depend on the box layout itself, through the order in which a cell's overlaps
-are stored (see :ref:`Output`), and under ``driver.remap_donor_fill = coawst``
-the donor choice can depend on REMORA's box layout (see
-:ref:`sec:DonorFill`). The parallel tests check that runs on several rank
+are stored (see :ref:`Output`). The ``coawst`` donor choice depends on
+neither (see :ref:`sec:DonorFill`). The parallel tests check that runs on several rank
 counts match the serial run (see :ref:`Verification`). For an MPI + OpenMP
 build, see :ref:`Building`.
