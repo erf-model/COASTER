@@ -1234,21 +1234,30 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
               "REMORA, but ERF has levels 0 to " + std::to_string(finest_atm) +
               " and REMORA 0 to " + std::to_string(finest_ocn) + ".");
     }
+    // The fine-level weights are built once, for the grids at startup. Solvers allowed only
+    // level 0 have no grids to change.
+    if (m_atm_refinement.max_level > 0 || m_ocn_refinement.max_level > 0) {
+        for (const char* key : {"amr.regrid_int", "erf.regrid_int", "remora.regrid_int"}) {
+            const std::string k(key);
+            ParmParse pp(k.substr(0, k.find('.')));
+            int regrid_int = -1;
+            if (pp.query(k.substr(k.find('.') + 1).c_str(), regrid_int) && regrid_int > 0) {
+                Abort("driver.exchange_resolution = finest builds the finer levels' weights once, "
+                      "so the grids must not change: " + k + " = " + std::to_string(regrid_int) +
+                      " regrids them.");
+            }
+        }
+        const std::string delayed = ERFDelayedNestFile(m_erf);
+        if (!delayed.empty()) {
+            Abort("driver.exchange_resolution = finest builds the finer levels' weights once, "
+                  "so the grids must not change: an ERF nest starts during the run, " +
+                  delayed + ".");
+        }
+    }
     if (finest_atm == 0) {
         Print() << "[driver] driver.exchange_resolution = finest with one level: "
                    "the exchange is on level 0 only.\n";
         return;
-    }
-    // The fine-level weights are built once, for the grids at startup
-    for (const char* key : {"amr.regrid_int", "erf.regrid_int", "remora.regrid_int"}) {
-        const std::string k(key);
-        ParmParse pp(k.substr(0, k.find('.')));
-        int regrid_int = -1;
-        if (pp.query(k.substr(k.find('.') + 1).c_str(), regrid_int) && regrid_int > 0) {
-            Abort("driver.exchange_resolution = finest builds the finer levels' weights once, "
-                  "so the grids must not change: " + k + " = " + std::to_string(regrid_int) +
-                  " regrids them.");
-        }
     }
     AMREX_ALWAYS_ASSERT_WITH_MESSAGE(
         static_cast<int>(m_atm_refinement.ref_ratio.size()) >= finest_atm &&
@@ -2054,6 +2063,103 @@ ExtendCornerMeshOneRing (amrex::MultiFab& node_mf, const amrex::Box& node_domain
     }
 }
 
+// Spreads out the cell centers at the domain edge of a finer level, where they coincide.
+// ERF interpolates a finer level's coordinates from the level below, whose ghost cells
+// repeat the edge cell, so the slope across the edge cell is zero and the finer cells inside
+// it all take its center. They are extrapolated from the cells next to them instead. A level
+// whose centers are distinct there, such as one read from its own file, is unchanged.
+//
+// centers needs three ghost cells, filled from the level's other boxes; ba is the level's
+// cells and ratio its refinement ratio.
+void
+SeparateCentersAtDomainEdge (amrex::MultiFab& centers, const amrex::BoxArray& ba,
+                             const amrex::Box& cell_domain, const amrex::IntVect& ratio)
+{
+    using namespace amrex;
+
+    for (int dir = 0; dir < 2; ++dir) {
+        const int r = ratio[dir];
+        if (r < 2) { continue; }
+        RequireHostAccess("SeparateCentersAtDomainEdge", centers);
+        for (MFIter mfi(centers); mfi.isValid(); ++mfi) {
+            const Box vbx = mfi.validbox();
+            const Box gbx = mfi.fabbox();
+            auto arr = centers.array(mfi);
+            for (int side = 0; side < 2; ++side) {
+                const int edge = (side == 0) ? cell_domain.smallEnd(dir) : cell_domain.bigEnd(dir);
+                if (edge < vbx.smallEnd(dir) || edge > vbx.bigEnd(dir)) { continue; }
+                // One cell into the domain
+                const int di = (dir == 0) ? ((side == 0) ? 1 : -1) : 0;
+                const int dj = (dir == 1) ? ((side == 0) ? 1 : -1) : 0;
+                Box edge_cells = vbx;
+                edge_cells.setSmall(dir, edge);
+                edge_cells.setBig(dir, edge);
+                for (int j = edge_cells.smallEnd(1); j <= edge_cells.bigEnd(1); ++j) {
+                    for (int i = edge_cells.smallEnd(0); i <= edge_cells.bigEnd(0); ++i) {
+                        // The first two cells past the edge cell of the level below
+                        const IntVect p1(i + r*di, j + r*dj, 0);
+                        const IntVect p2(i + (r+1)*di, j + (r+1)*dj, 0);
+                        if (!gbx.contains(p2) || !ba.contains(p1) || !ba.contains(p2)) { continue; }
+                        const Real at_edge = std::abs(arr(i+di,j+dj,0,0) - arr(i,j,0,0)) +
+                                             std::abs(arr(i+di,j+dj,0,1) - arr(i,j,0,1));
+                        const Real inside = std::abs(arr(p2[0],p2[1],0,0) - arr(p1[0],p1[1],0,0)) +
+                                            std::abs(arr(p2[0],p2[1],0,1) - arr(p1[0],p1[1],0,1));
+                        if (at_edge > Real(0.01) * inside) { continue; }
+                        for (int d = r-1; d >= 0; --d) {
+                            const int ic = i + d*di, jc = j + d*dj;
+                            for (int n = 0; n < 2; ++n) {
+                                arr(ic,jc,0,n) = Real(2.0) * arr(ic+di,jc+dj,0,n)
+                                               - arr(ic+2*di,jc+2*dj,0,n);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        centers.FillBoundary();
+    }
+}
+
+// Fills the ring of ghost cells around a finer level's boxes by linear extrapolation from the
+// level's own cells. ERF's ghost cells are not used: for a nest read from its own file they
+// repeat the edge cell, which would put the nest's edge half a cell too far in. Only the
+// level's cells, not its boxes, decide the direction, so boxes that share a corner agree.
+//
+// centers needs three ghost cells, filled from the level's other boxes.
+void
+ExtrapolateCentersPastPatch (amrex::MultiFab& centers, const amrex::BoxArray& ba)
+{
+    using namespace amrex;
+
+    // Toward the cells extrapolated from: across an edge first, then a corner
+    constexpr int dirs[8][2] = {{1,0}, {-1,0}, {0,1}, {0,-1}, {1,1}, {-1,1}, {1,-1}, {-1,-1}};
+
+    RequireHostAccess("ExtrapolateCentersPastPatch", centers);
+    for (MFIter mfi(centers); mfi.isValid(); ++mfi) {
+        const Box gbx = mfi.fabbox();
+        const Box ring = grow(mfi.validbox(), IntVect(1,1,0));
+        auto arr = centers.array(mfi);
+        for (int j = ring.smallEnd(1); j <= ring.bigEnd(1); ++j) {
+            for (int i = ring.smallEnd(0); i <= ring.bigEnd(0); ++i) {
+                if (ba.contains(IntVect(i,j,0))) { continue; }
+                bool found = false;
+                for (const auto& d : dirs) {
+                    const IntVect p1(i + d[0], j + d[1], 0);
+                    const IntVect p2(i + 2*d[0], j + 2*d[1], 0);
+                    if (!gbx.contains(p2) || !ba.contains(p1) || !ba.contains(p2)) { continue; }
+                    for (int n = 0; n < 2; ++n) {
+                        arr(i,j,0,n) = Real(2.0) * arr(p1[0],p1[1],0,n) - arr(p2[0],p2[1],0,n);
+                    }
+                    found = true;
+                    break;
+                }
+                AMREX_ALWAYS_ASSERT_WITH_MESSAGE(found,
+                    "The spherical remap needs ERF refined patches at least two cells wide.");
+            }
+        }
+    }
+}
+
 // One wet destination cell that needs a coawst donor. The caller fills the
 // location and the search point; FindNearestWetSources fills the result.
 struct DonorQuery
@@ -2751,18 +2857,20 @@ CoasterMBContainer::BuildERFCornerMesh (int lev)
 
     // Cell centers with one ghost ring: interior ghosts from neighbors, domain
     // ghosts extrapolated (ExtendCornerMeshOneRing is index-generic). On a finer level
-    // the ghosts at the edge of its boxes inside the domain are ERF's own, which it
-    // interpolates from the level below.
-    MultiFab centers(erf_cell_ba, erf_dm, 2, IntVect(1,1,0), HostArenaInfo());
-    const IntVect ng_own = (lev == 0) ? IntVect(0)
-                                      : amrex::min(erf_lon->nGrowVect(), IntVect(1,1,0));
-    AMREX_ALWAYS_ASSERT_WITH_MESSAGE(lev == 0 || ng_own == IntVect(1,1,0),
-        "The spherical remap on a finer level needs ERF's latitude and longitude there with "
-        "a ghost cell.");
-    MultiFab::Copy(centers, *erf_lon, 0, 0, 1, ng_own);
-    MultiFab::Copy(centers, *erf_lat, 0, 1, 1, ng_own);
+    // the ghosts past the edge of its boxes are extrapolated too, which reads cells up to
+    // three away.
+    const IntVect ng = (lev == 0) ? IntVect(1,1,0) : IntVect(3,3,0);
+    MultiFab centers(erf_cell_ba, erf_dm, 2, ng, HostArenaInfo());
+    MultiFab::Copy(centers, *erf_lon, 0, 0, 1, 0);
+    MultiFab::Copy(centers, *erf_lat, 0, 1, 1, 0);
     centers.FillBoundary();
-    ExtendCornerMeshOneRing(centers, cell_domain);
+    if (lev == 0) {
+        ExtendCornerMeshOneRing(centers, cell_domain);
+    } else {
+        SeparateCentersAtDomainEdge(centers, erf_cell_ba, cell_domain,
+                                    m_atm_refinement.ref_ratio[lev-1]);
+        ExtrapolateCentersPastPatch(centers, erf_cell_ba);
+    }
 
     RequireHostAccess("BuildERFCornerMesh", *m_erf_node_coords, centers);
     for (MFIter mfi(*m_erf_node_coords); mfi.isValid(); ++mfi) {

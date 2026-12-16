@@ -39,6 +39,8 @@ void SetERFDriverAtmosToOceanStateContract (void* erf_handle,
 void InitERFSolver (void* erf_handle);
 // The finest level ERF has now
 int ERFFinestLevel (void* erf_handle);
+// Describes an ERF nest, read from a file, that starts after the run does; empty if none
+std::string ERFDelayedNestFile (void* erf_handle);
 // Every getter, pack and apply below takes the level it works on; level 0 by default.
 void ERFGetOceanToAtmosSurfaceLayout (void* erf_handle,
                                      amrex::BoxArray& ba,

@@ -201,7 +201,8 @@ finer grids need not line up. It has these requirements:
 * Both solvers must have the same number of levels at startup.
 * The grids must not change, since each level's weights are built once. A
   positive ``amr.regrid_int``, ``erf.regrid_int`` or ``remora.regrid_int``
-  stops the run.
+  stops the run, and so does an ERF nest whose file starts after the run does.
+* ERF's finer levels must reach the ground everywhere.
 * The refinement boxes are given in each solver's own x and y. If the two grids
   use different map projections, the same numbers are different places, so
   compare the two regions in longitude and latitude.

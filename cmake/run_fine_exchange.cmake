@@ -6,10 +6,13 @@
 # 2. ERF's level 1 takes REMORA's level-1 SST rather than level 0's. The two runs differ in
 #    ERF's level-1 surface temperature by much more than in its level-0 one: level 1's own
 #    exchange changes level 1 directly, and level 0 only through the average of level 1.
-# 3. REMORA's level-1 surface fluxes in the flux contract are not zero.
-# 5. The exchange plotfiles carry level 1 and the fraction of each cell the remap covered.
+# 3. REMORA's level 1 takes ERF's level-1 fields rather than level 0's, in the state and in the
+#    flux contract: its surface fluxes there differ between exchanging on level 1 and on
+#    level 0 only, by more than the feedback through level 0 alone would give.
 # 4. Different numbers of levels in the two solvers, and a regrid interval, stop the run
 #    with a message naming the reason.
+# 5. The exchange plotfiles carry level 1, and the covered fraction there is 1: the two
+#    patches are the same region.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE)
   if(NOT DEFINED ${_var})
@@ -91,7 +94,42 @@ function(_level_diffs _a _b _var _out)
   set(${_out} "${_diffs}" PARENT_SCOPE)
 endfunction()
 
-# 1 and 2. The state contract, exchanging on level 0 only and on both levels
+# The per-box minima and maxima in a MultiFab header, as a list of lines: the lines of numbers
+# with a decimal point
+function(_min_max_lines _header _out)
+  if(NOT EXISTS "${_header}")
+    message(FATAL_ERROR "Missing ${_header}")
+  endif()
+  file(STRINGS "${_header}" _lines REGEX "^[-+]?[0-9]+\\.[0-9]")
+  list(TRANSFORM _lines REPLACE ",$" "")
+  set(${_out} "${_lines}" PARENT_SCOPE)
+endfunction()
+
+# Stops unless a component (0-based) of REMORA's level-1 surface fields has a minimum or a
+# maximum that differs between two runs in its first nine digits. Exchanging on level 1
+# changes the level-1 fluxes in about the seventh digit. Without it they change only through
+# level 0, in about the twelfth.
+function(_expect_level1_fluxes_differ _run_a _run_b _comp)
+  foreach(_side a b)
+    _min_max_lines("${_work_dir}/${_run_${_side}}/remoraplt00002/Level_1/rho2d_H" _lines)
+    set(_short_${_side} "")
+    foreach(_line IN LISTS _lines)
+      string(REPLACE "," ";" _vals "${_line}")
+      list(GET _vals ${_comp} _v)
+      if(NOT "${_v}" MATCHES "^([-+]?[0-9]\\.[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])[0-9]*([eE].*)$")
+        message(FATAL_ERROR "Could not read the number '${_v}'")
+      endif()
+      list(APPEND _short_${_side} "${CMAKE_MATCH_1}${CMAKE_MATCH_2}")
+    endforeach()
+  endforeach()
+  if("${_short_a}" STREQUAL "" OR "${_short_a}" STREQUAL "${_short_b}")
+    message(FATAL_ERROR "REMORA's level-1 surface flux component ${_comp} is the same in "
+                        "'${_run_a}' and '${_run_b}' (${_short_a}): level 1 does not take "
+                        "ERF's level-1 fields.")
+  endif()
+endfunction()
+
+# 1, 2 and 3. The state contract, exchanging on level 0 only and on both levels
 _run_case(level0 TRUE _log "driver.atm2ocn_mode=state")
 _run_case(finest TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
   "driver.plot_int_exchange=1")
@@ -105,7 +143,21 @@ foreach(_dir exchange_a2o00001 exchange_o2a00001)
   if(_icover LESS 0)
     message(FATAL_ERROR "The exchange plotfile ${_dir} has no cover field")
   endif()
+  # The header's first two lines are its version and the number of fields
+  math(EXPR _icover "${_icover} - 2")
+  _min_max_lines("${_work_dir}/finest/${_dir}/Level_1/Cell_H" _lines)
+  if("${_lines}" STREQUAL "")
+    message(FATAL_ERROR "The exchange plotfile ${_dir} gives no level-1 minima and maxima")
+  endif()
+  foreach(_line IN LISTS _lines)
+    string(REPLACE "," ";" _vals "${_line}")
+    list(GET _vals ${_icover} _v)
+    if(NOT "${_v}" MATCHES "^(1\\.00000000[0-9]*e[+]00|9\\.99999999[0-9]*e-01)$")
+      message(FATAL_ERROR "The level-1 covered fraction in ${_dir} is ${_v}, not 1")
+    endif()
+  endforeach()
 endforeach()
+_expect_level1_fluxes_differ(level0 finest 1)
 file(READ "${_log}" _contents)
 if(NOT _contents MATCHES "remap weights for level 1")
   message(FATAL_ERROR "driver.exchange_resolution=finest built no level-1 weights:\n${_contents}")
@@ -138,29 +190,14 @@ if(_exp_gap LESS 1 OR (_exp_gap EQUAL 1 AND _m1_mant LESS _m0_mant))
                       "REMORA's level-1 SST.")
 endif()
 
-# 1 and 3. The flux contract with the fluxes averaged over the exchange. The 2D rho fields
-#    are plotted in the order h, stflux_temp, shflux.
-_run_case(flux TRUE _log "driver.atm2ocn_mode=flux" "driver.time_average_atm2ocn_flux=1"
-  "driver.exchange_resolution=finest" "remora.plot_vars_2d=h" "stflux_temp" "shflux")
-set(_h "${_work_dir}/flux/remoraplt00002/Level_1/rho2d_H")
-if(NOT EXISTS "${_h}")
-  message(FATAL_ERROR "Missing ${_h}: the flux run wrote no level-1 surface fields")
-endif()
-# The per-box minima and maxima: the lines of numbers with a decimal point
-file(STRINGS "${_h}" _lines REGEX "^[-+]?[0-9]+\\.[0-9]")
+# 1 and 3. The flux contract with the fluxes averaged over the exchange, exchanging on level 0
+#    only and on both levels. The 2D rho fields are plotted in the order h, stflux_temp, shflux.
+set(_flux_args "driver.atm2ocn_mode=flux" "driver.time_average_atm2ocn_flux=1"
+  "remora.plot_vars_2d=h" "stflux_temp" "shflux")
+_run_case(flux_level0 TRUE _log ${_flux_args})
+_run_case(flux TRUE _log ${_flux_args} "driver.exchange_resolution=finest")
 foreach(_comp 1 2)
-  set(_nonzero FALSE)
-  foreach(_line IN LISTS _lines)
-    string(REPLACE "," ";" _vals "${_line}")
-    list(GET _vals ${_comp} _v)
-    if(NOT _v EQUAL 0)
-      set(_nonzero TRUE)
-    endif()
-  endforeach()
-  if(NOT _nonzero)
-    message(FATAL_ERROR "REMORA's level-1 surface flux component ${_comp} is zero everywhere: "
-                        "the level-1 fluxes did not arrive.")
-  endif()
+  _expect_level1_fluxes_differ(flux_level0 flux ${_comp})
 endforeach()
 
 # 4. Startup checks

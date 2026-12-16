@@ -77,6 +77,13 @@ ERFFinestLevel (void* erf_handle)
     return static_cast<ERF*>(erf_handle)->finestLevel();
 }
 
+std::string
+ERFDelayedNestFile (void* erf_handle)
+{
+    const ERF* erf = static_cast<ERF*>(erf_handle);
+    return erf->delayed_nest_file(1, erf->maxLevel());
+}
+
 void
 ERFGetOceanToAtmosSurfaceLayout (void* erf_handle,
                                 amrex::BoxArray& ba,
