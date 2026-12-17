@@ -150,6 +150,14 @@ Other tests
    from each other; and the option without two-way coupling, or
    ``erf.use_coupled_currents`` without the driver option, stops at startup.
 
+``reproducer_coupled_humidity``
+   Runs ``inputs_oneway`` with the state contract and checks the ``Qair`` lane
+   (see :ref:`sec:HumidityLane`). With a moisture model it equals ERF's
+   ``rel_humidity`` on the lowest level, and REMORA ends in the same state as
+   with ``remora.air_humidity`` set to that value, but not as with its default.
+   With ERF over half of the ocean, the rest holds 0.776. Without a moisture
+   model the lane is withheld, and asking for ERF's stops at startup.
+
 ``reproducer_lane_provenance``
    Runs ``inputs_oneway`` three times, once per contract and averaging
    combination, and checks the ``exchange_info`` file in each exchange
@@ -163,9 +171,9 @@ Other tests
    exchange plotfile holds the atmosphere state after its first step, and that
    an unaveraged lane holds the state after its second (see
    :ref:`sec:TimeAveraging`). ``rain`` is not checked, since it is weighted per
-   ERF step. Without radiation (``COASTER_RRTMGP_DIR`` empty), ``SWrad``, ``LWrad``,
-   ``Qair`` and ``cloud`` do not change over those two steps, so the test cannot
-   check their weights.
+   ERF step. Without radiation (``COASTER_RRTMGP_DIR`` empty), ``SWrad``, ``LWrad``
+   and ``cloud`` do not change over those two steps, so the test cannot check
+   their weights.
 
 ``reproducer_nonfinite_guards`` and ``parallel_nonfinite_guards_np<N>``
    Run ``inputs_twoway`` four times with ``driver.debug_inject_nan_lane`` and

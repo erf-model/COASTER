@@ -76,7 +76,8 @@ Startup prints one row per atmosphere-to-ocean lane:
    Atmos->ocean lane provenance (configured mode=state)
      lane    source  reason
      Uwind   ERF     packed by ERF
-     Qair    REMORA  ERF does not fill it; REMORA default stands
+     Qair    ERF     packed by ERF
+     cloud   REMORA  ERF does not fill it; REMORA default stands
      rain    REMORA  remora.rain_type or its value set in deck
      LWrad   ERF     packed by ERF; REMORA longwave set to external downward
 

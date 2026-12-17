@@ -65,9 +65,9 @@ Lane reference
      - Surface air pressure
    * - ``Qair``
      - state
-     - kg kg\ :sup:`-1` or 0–1
+     - 0–1
      - ``qair_type``
-     - Near-surface humidity; ERF does not currently fill it
+     - Near-surface relative humidity; see :ref:`sec:HumidityLane`
    * - ``Tair``
      - state
      - K
@@ -127,8 +127,7 @@ Lane reference
 
 The REMORA key is the ``remora.<key>`` that configures that forcing in a
 REMORA deck; setting it keeps the lane with REMORA (see
-:ref:`sec:LaneProvenance`). REMORA interprets ``Qair`` as specific humidity
-or as a relative-humidity fraction depending on its magnitude.
+:ref:`sec:LaneProvenance`).
 
 .. _sec:SurfaceCurrents:
 
@@ -175,9 +174,9 @@ this order:
 #. Otherwise ERF supplies it, if ERF's pack fills it.
 #. Otherwise the lane is **withheld**, and REMORA's own default stands.
 
-At present ERF never fills ``Qair``; fills ``rain`` only with a microphysics
-scheme that precipitates; fills ``SWrad`` and ``LWrad`` only with a radiation
-model; and fills ``cloud`` only with cloud liquid or ice.
+ERF fills ``Qair`` only with a moisture model; ``rain`` only with a microphysics
+scheme that precipitates; ``SWrad`` and ``LWrad`` only with a radiation model;
+and ``cloud`` only with cloud liquid or ice.
 
 Withholding is how the driver declines a lane, not a failure. REMORA treats
 any lane it receives as authoritative, so a lane of zeros would read as real
@@ -200,6 +199,24 @@ To override the resolution for one lane, set
 name as printed. Asking for ``erf`` on a lane ERF cannot fill aborts rather
 than passing an unwritten lane, and asking for ``remora`` on ``SWrad``,
 ``LWrad`` or ``rain`` under the flux contract also aborts.
+
+.. _sec:HumidityLane:
+
+The humidity lane
+-----------------
+
+``Qair`` is the relative humidity of ERF's lowest level, as a fraction from 0
+to 1: the vapor pressure divided by the saturation vapor pressure over liquid
+water, from the correlation ``erf.saturation_method`` selects. REMORA multiplies
+it by its own saturation vapor pressure, from the formula of Buck (1981), to get
+the specific humidity its bulk fluxes use. The two saturation formulas differ,
+mostly because REMORA's includes the enhancement factor of moist air, so with
+ERF's default correlation that specific humidity is about 0.5% higher than
+ERF's, for example 0.05 g/kg at 20 °C and 80% relative humidity.
+
+REMORA reads a value of 2 or more as specific humidity in g/kg, which
+``remora.air_humidity`` may hold in a standalone run. The lane never carries
+specific humidity.
 
 .. _sec:RainLane:
 
@@ -234,6 +251,9 @@ lane to REMORA.
 
 References
 ----------
+
+Buck, A. L. (1981). New equations for computing vapor pressure and enhancement
+factor. *Journal of Applied Meteorology*, 20, 1527–1532.
 
 Warner, J. C., B. Armstrong, R. He, and J. B. Zambon (2010). Development of a
 Coupled Ocean–Atmosphere–Wave–Sediment Transport (COAWST) modeling system.

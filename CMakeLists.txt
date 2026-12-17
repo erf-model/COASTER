@@ -175,6 +175,17 @@ if(COASTER_ENABLE_FCOMPARE)
         "${CMAKE_BINARY_DIR}/amrex-build/Tools/Plotfile/amrex_fextrema"
         CACHE STRING "Path to fextrema executable for regression tests" FORCE)
   endif()
+
+  # Likewise, for a check that needs the values along a line
+  if(WIN32)
+    set(FEXTRACT_EXE
+        "${CMAKE_BINARY_DIR}/amrex-build/Tools/Plotfile/*/amrex_fextract.exe"
+        CACHE STRING "Path to fextract executable for regression tests" FORCE)
+  else()
+    set(FEXTRACT_EXE
+        "${CMAKE_BINARY_DIR}/amrex-build/Tools/Plotfile/amrex_fextract"
+        CACHE STRING "Path to fextract executable for regression tests" FORCE)
+  endif()
 endif()
 
 # Bake the library paths this build linked against into the driver's RPATH.
@@ -586,6 +597,28 @@ elseif(COASTER_ENABLE_TESTS)
         -P "${COASTER_SURFACE_CURRENT_TEST_SCRIPT}"
     )
     set_tests_properties(reproducer_coupled_surface_current
+      PROPERTIES
+        LABELS "reproducer;coupling"
+        PROCESSORS 1
+    )
+  endif()
+
+  # REMORA must receive ERF's relative humidity as a fraction, with a plausible
+  # value where ERF does not reach, and keep its own when ERF has no moisture.
+  if(FEXTRACT_EXE)
+    add_test(
+      NAME reproducer_coupled_humidity
+      COMMAND
+        "${CMAKE_COMMAND}"
+        -DCOASTER_EXE=${COASTER_EXE}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DCOASTER_INPUT_FILE=Exec/Upwelling/inputs_oneway
+        -DFEXTRACT_EXE=${FEXTRACT_EXE}
+        -DFCOMPARE_EXE=${FCOMPARE_EXE}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_coupled_humidity.cmake"
+    )
+    set_tests_properties(reproducer_coupled_humidity
       PROPERTIES
         LABELS "reproducer;coupling"
         PROCESSORS 1
