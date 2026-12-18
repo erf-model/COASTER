@@ -524,6 +524,29 @@ elseif(COASTER_ENABLE_TESTS)
     )
   endif()
 
+  # The same patch with driver.exchange_resolution = finest: each solver's level 1 exchanges
+  # with the other's (cmake/run_fine_exchange.cmake)
+  if(COASTER_ENABLE_MPI AND MPIEXEC_EXECUTABLE AND FCOMPARE_EXE)
+    add_test(
+      NAME reproducer_fine_exchange
+      COMMAND
+        "${CMAKE_COMMAND}"
+        -DCOASTER_EXE=${COASTER_EXE}
+        -DCOASTER_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+        -DMPIEXEC_EXECUTABLE=${MPIEXEC_EXECUTABLE}
+        -DMPIEXEC_NUMPROC_FLAG=${MPIEXEC_NUMPROC_FLAG}
+        -DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}
+        -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
+        -DFCOMPARE_EXE=${FCOMPARE_EXE}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_fine_exchange.cmake"
+    )
+    set_tests_properties(reproducer_fine_exchange
+      PROPERTIES
+        LABELS "reproducer;coupling;amr;parallel"
+        PROCESSORS 2
+    )
+  endif()
+
   # On a cold start with two atmosphere substeps per exchange, the averaged
   # atmos->ocean forcing must equal the atmosphere state after its first
   # substep. See issue #18.
@@ -759,20 +782,24 @@ elseif(COASTER_ENABLE_TESTS)
 
     # A refined patch in both solvers: the restarted run must match the cold run on every
     # level. The flux case also averages the fluxes over the exchange and steps level 1
-    # three times per level-0 step.
+    # three times per level-0 step. Each case runs exchanging on level 0 only and on both
+    # levels (driver.exchange_resolution=finest).
     set(_coaster_two_level_args
       "amr.max_level=1" "amr.n_error_buf=0"
       "erf.refinement_indicators=box1" "erf.box1.max_level=1"
       "erf.box1.in_box_lo=10000 4000" "erf.box1.in_box_hi=30000 16000"
       "remora.refinement_indicators=box1" "remora.box1.max_level=1"
       "remora.box1.in_box_lo=10000 4000" "remora.box1.in_box_hi=30000 16000")
-    foreach(_atm2ocn_mode state flux)
-      if(_atm2ocn_mode STREQUAL "flux")
-        set(_mode_args "driver.time_average_atm2ocn_flux=1" "erf.dt_ref_ratio=3"
-                       "remora.dt_ref_ratio=3")
-      else()
-        set(_mode_args)
+    foreach(_atm2ocn_mode state flux state_finest flux_finest)
+      set(_mode_args)
+      if(_atm2ocn_mode MATCHES "^flux")
+        list(APPEND _mode_args "driver.time_average_atm2ocn_flux=1" "erf.dt_ref_ratio=3"
+                               "remora.dt_ref_ratio=3")
       endif()
+      if(_atm2ocn_mode MATCHES "_finest$")
+        list(APPEND _mode_args "driver.exchange_resolution=finest")
+      endif()
+      string(REGEX REPLACE "_finest$" "" _contract "${_atm2ocn_mode}")
       coaster_add_restart_test(
         reproducer_restart_two_level_${_atm2ocn_mode}
         Exec/Upwelling/inputs_twoway
@@ -788,7 +815,7 @@ elseif(COASTER_ENABLE_TESTS)
         REMORA_CHECK_INT 1
         EXCHANGE_PLOT_INT 1
         RUNTIME_ARGS
-          "driver.atm2ocn_mode=${_atm2ocn_mode}"
+          "driver.atm2ocn_mode=${_contract}"
           "erf.fixed_dt=1"
           "remora.fixed_dt=10"
           "remora.ndtfast=1"

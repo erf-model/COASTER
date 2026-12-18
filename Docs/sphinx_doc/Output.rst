@@ -364,13 +364,19 @@ Each plotfile directory contains an ``exchange_info`` file that records each lan
 time-averaged. Plotfiles of time-averaged fields are stamped at the interval
 midpoint.
 
+With ``driver.exchange_resolution = finest`` the plotfiles hold every level, and
+an extra field ``cover``: the fraction of each cell covered by the other
+solver's grids on that level, 0 where the cell has no remapped value. It is set
+to 1 on level 0. The finer levels hold the remapped values alone, before the
+receiving solver combines them with the level below.
+
 Remap weights
 -------------
 
 Dumping weights for comparison between runs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``driver.remap_dump_weights = 1`` writes every remap array the exchanges read
+``driver.remap_dump_weights = 1`` writes every remap array the level-0 exchanges read
 to ``remap_weights/`` in the run directory, once, after the weights are built:
 the atmosphere-to-ocean weights and indices (``a2o_weight``, ``a2o_index``),
 the ``coawst`` donor flags (``a2o_donor_fill``) when that search ran, and on

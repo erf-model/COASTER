@@ -30,10 +30,11 @@ Limitations
 
 * **Vertical refinement.** REMORA does not support refinement in the vertical
   in coupled mode; the z refinement ratio must be 1.
-* **Mesh refinement.** The driver exchanges fields on each solver's level 0
-  only. A finer level receives the fields of the level-0 cells it lies in, so
-  it sees no more detail from the other model than level 0 does, and the grids
-  must stay fixed after initialization. See :ref:`sec:MeshRefinement`.
+* **Mesh refinement.** By default the driver exchanges fields on each solver's
+  level 0 only, so a finer level sees no more detail from the other model than
+  level 0 does. ``driver.exchange_resolution = finest`` exchanges on every
+  level, but needs the same number of levels in both solvers and grids that
+  stay fixed after initialization. See :ref:`sec:MeshRefinement`.
 * **Flux contract.** ``driver.atm2ocn_mode = flux`` works from the first
   ocean step but is less exercised than the state contract.
 * **Donor fill.** ``driver.remap_donor_fill = coawst`` is not conservative,

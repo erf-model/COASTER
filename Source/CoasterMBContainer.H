@@ -133,6 +133,10 @@ public:
         amrex::MultiFab* weight_o2a = nullptr;
         amrex::iMultiFab* index_o2a = nullptr;
         amrex::iMultiFab* valid_o2a = nullptr;
+        // Finer levels only: the fraction of each destination cell that lies under the
+        // source's cells of the level, land included; 0 where the cell has no remapped value
+        amrex::MultiFab* cover_a2o = nullptr;
+        amrex::MultiFab* cover_o2a = nullptr;
         // REMORA's rho wet mask and ERF's land mask on this level
         const amrex::MultiFab* remora_mskr = nullptr;
         const amrex::iMultiFab* erf_land = nullptr;
@@ -166,6 +170,17 @@ private:
     // Pack REMORA's surface state (SST, and the current when coupled) into state on
     // ERF's layout, zeroing ERF land
     void PackOceanToAtmos (amrex::Vector<amrex::MultiFab*>& state, amrex::Real time);
+
+    // The exchange on the finer levels (driver.exchange_resolution = finest). Level k of
+    // each solver exchanges with level k of the other, with weights built for that pair.
+    void AllocateFineExchangeLevels ();
+    RemapLevel FineRemap (int lev);
+    void PackOceanToAtmosOnFineLevels (amrex::Real time);
+    void ApplyOceanToAtmosOnLevels (const amrex::Vector<amrex::MultiFab*>& state, amrex::Real time);
+    void PackAtmosToOceanOnFineLevels (amrex::Real time);
+    void ApplyAtmosToOceanOnLevels (const amrex::Vector<amrex::MultiFab*>& states, amrex::Real time);
+    // The active view of each finer level, from its lanes, in the order of the active view
+    void SelectFineAtmosToOceanActiveViews ();
     void FillAtmosToOceanGhosts ();
     void PrintDiagnostics (const char* label,
                           const amrex::Vector<amrex::MultiFab*>& fields,
@@ -240,7 +255,8 @@ private:
                                               const amrex::iMultiFab& index_mf,
                                               const amrex::MultiFab* wet_mask,
                                               const amrex::iMultiFab* donor_fill,
-                                              const char* label);
+                                              const char* label,
+                                              bool finer_level = false);
 
     // Decide (and report) which coordinate frame the weights are built in.
     // Aborts rather than silently degrading when exactly one side reports
@@ -258,14 +274,16 @@ private:
     // corner mesh that tiles without gaps, plus the cell-centered land mask.
     // Split from the REMORA-side loop so no MFIter touches two
     // DistributionMappings.
-    void BuildERFCornerMesh ();
+    void BuildERFCornerMesh (int lev = 0);
 
     // Geographic overlap -> per-REMORA-box ERF index regions -> cached
     // NonLocalBC comm plan -> staged copies on the REMORA layout.
-    void BuildERFStagingPlan ();
+    void BuildERFStagingPlan (const RemapLevel& level);
     // Geographic overlap -> per-ERF-box REMORA index regions -> cached
     // NonLocalBC comm plan -> staged copies on the ERF layout.
-    void BuildREMORAStagingPlan ();
+    void BuildREMORAStagingPlan (const RemapLevel& level);
+    // Frees the corner mesh, the staged copies and the donor flags of the last weight build
+    void FreeSphericalRemapInputs ();
 
     void BuildAtmosToOceanWeights (const RemapLevel& level);
     // Level 0's remap inputs, from the driver's layouts and the solvers' level-0 masks
@@ -378,6 +396,8 @@ private:
     // mesh is freed once BuildRemapWeights is done; the land mask stays for the
     // exchange diagnostics.
     std::unique_ptr<amrex::MultiFab> m_erf_node_coords;
+    // The 360-degree shift of ERF's longitudes found on level 0, kept for the finer levels
+    amrex::Real m_remap_lon_shift = 0.0;
     std::unique_ptr<amrex::MultiFab> m_erf_land_mask;
     // 1 where an O2A destination cell has no coupled SST (any OwnerMatchStatus but
     // Coupled), on the O2A layout. Used as a land-style mask by the O2A min/max.
@@ -432,6 +452,24 @@ private:
     amrex::Vector<std::string> m_ocean_to_atmos_names;
 
     static constexpr int MAX_STENCIL_SIZE = 9;
+
+    // driver.exchange_resolution: "level0" exchanges on level 0 only, and finer levels
+    // take their fields from the level below; "finest" exchanges on every level.
+    bool m_exchange_on_fine_levels = false;
+    // What one finer level exchanges, on the two solvers' layouts of that level
+    struct FineExchangeLevel {
+        amrex::BoxArray ba_atm, ba_ocn;
+        amrex::DistributionMapping dm_atm, dm_ocn;
+        amrex::Geometry geom_atm, geom_ocn;
+        std::unique_ptr<amrex::MultiFab>  weight_a2o, cover_a2o, weight_o2a, cover_o2a;
+        std::unique_ptr<amrex::iMultiFab> index_a2o, index_o2a, valid_o2a;
+        amrex::Vector<std::unique_ptr<amrex::MultiFab>> a2o_storage, a2o_accum, o2a_storage;
+        // a2o_storage in the order of m_atmos_to_ocean_active; o2a_storage as m_ocean_to_atmos
+        amrex::Vector<amrex::MultiFab*> a2o_active, o2a;
+    };
+    // One entry per level; entry 0 unused, empty without the fine exchange
+    amrex::Vector<FineExchangeLevel> m_fine;
+    int FineExchangeFinestLevel () const { return m_fine.empty() ? 0 : static_cast<int>(m_fine.size()) - 1; }
 
     // Atmosphere -> Ocean (A2O) stencils (live on the REMORA rho layout). Every
     // A2O lane, vectors included, crosses as a cell-centered field, so one set
