@@ -9,10 +9,13 @@
 # 3. REMORA's level 1 takes ERF's level-1 fields rather than level 0's, in the state and in the
 #    flux contract: its surface fluxes there differ between exchanging on level 1 and on
 #    level 0 only, by more than the feedback through level 0 alone would give.
-# 4. Different numbers of levels in the two solvers, and a regrid interval, stop the run
-#    with a message naming the reason.
+# 4. A regrid interval stops the run with a message naming the reason.
 # 5. The exchange plotfiles carry level 1, and the covered fraction there is 1: the two
 #    patches are the same region.
+# 6. Different regions: with only REMORA refined, REMORA's level 1 takes fields remapped from
+#    ERF's level 0 onto its own cells, which differ from those it fills from its level 0;
+#    with only ERF refined, the run finishes; with the patches offset, part of REMORA's
+#    level 1 lies outside ERF's and its covered fraction there is below 1.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE)
   if(NOT DEFINED ${_var})
@@ -159,7 +162,7 @@ foreach(_dir exchange_a2o00001 exchange_o2a00001)
 endforeach()
 _expect_level1_fluxes_differ(level0 finest 1)
 file(READ "${_log}" _contents)
-if(NOT _contents MATCHES "remap weights for level 1")
+if(NOT _contents MATCHES "remap weights onto REMORA level 1 from ERF level 1")
   message(FATAL_ERROR "driver.exchange_resolution=finest built no level-1 weights:\n${_contents}")
 endif()
 _level_diffs("${_work_dir}/level0/tsurf00020" "${_work_dir}/finest/tsurf00020" t_surf _diffs)
@@ -210,7 +213,52 @@ function(_expect_abort _tag _message)
     message(FATAL_ERROR "Run '${_tag}' (${ARGN}) did not print '${_message}':\n${_contents}")
   endif()
 endfunction()
-_expect_abort(levels "needs the same number of levels in ERF and REMORA" "erf.box1.max_level=0")
 _expect_abort(regrid "so the grids must not change: amr.regrid_int = 2" "amr.regrid_int=2")
 _expect_abort(resolution "driver.exchange_resolution must be level0 or finest"
   "driver.exchange_resolution=all")
+
+# 6. Different regions
+# REMORA refined, ERF not: REMORA's level 1 reads ERF's level 0
+_run_case(remora_only_level0 TRUE _log "driver.atm2ocn_mode=state" "erf.box1.max_level=0")
+_run_case(remora_only TRUE _log "driver.atm2ocn_mode=state" "erf.box1.max_level=0"
+  "driver.exchange_resolution=finest")
+file(READ "${_log}" _contents)
+if(NOT _contents MATCHES "remap weights onto REMORA level 1 from ERF level 0")
+  message(FATAL_ERROR "With only REMORA refined, no weights were built from ERF's level 0 "
+                      "onto REMORA's level 1:\n${_contents}")
+endif()
+_expect_level1_fluxes_differ(remora_only_level0 remora_only 1)
+
+# ERF refined, REMORA not: ERF's level 1 reads REMORA's level 0
+_run_case(erf_only TRUE _log "driver.atm2ocn_mode=state" "remora.box1.max_level=0"
+  "driver.exchange_resolution=finest")
+file(READ "${_log}" _contents)
+if(NOT _contents MATCHES "remap weights onto ERF level 1 from REMORA level 0")
+  message(FATAL_ERROR "With only ERF refined, no weights were built from REMORA's level 0 "
+                      "onto ERF's level 1:\n${_contents}")
+endif()
+
+# Patches offset by half their width in x: REMORA's level-1 cells west of ERF's patch have
+# no ERF level-1 cells over them
+_run_case(offset TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
+  "driver.plot_int_exchange=1" "erf.box1.in_box_lo=20000" "4000" "erf.box1.in_box_hi=40000" "16000")
+set(_hdr "${_work_dir}/offset/exchange_a2o00001/Header")
+if(NOT EXISTS "${_hdr}")
+  message(FATAL_ERROR "The offset run wrote no exchange plotfile")
+endif()
+file(STRINGS "${_hdr}" _vars)
+list(FIND _vars "cover" _icover)
+math(EXPR _icover "${_icover} - 2")
+_min_max_lines("${_work_dir}/offset/exchange_a2o00001/Level_1/Cell_H" _lines)
+set(_partial FALSE)
+foreach(_line IN LISTS _lines)
+  string(REPLACE "," ";" _vals "${_line}")
+  list(GET _vals ${_icover} _v)
+  if(NOT "${_v}" MATCHES "^(1\\.00000000[0-9]*e[+]00|9\\.99999999[0-9]*e-01)$")
+    set(_partial TRUE)
+  endif()
+endforeach()
+if(NOT _partial)
+  message(FATAL_ERROR "With the patches offset, REMORA's level-1 covered fraction is 1 "
+                      "everywhere: ${_lines}")
+endif()

@@ -172,7 +172,8 @@ those, until the solver regrids. See :ref:`CheckpointRestart`.
    * - ``driver.exchange_resolution``
      - ``level0``
      - ``level0``: only level 0 of each solver exchanges fields. ``finest``:
-       each level of one solver exchanges with the same level of the other.
+       each level of one solver receives from the same level of the other, or
+       from the other's finest level where the other has fewer levels.
 
 With ``level0``:
 
@@ -186,8 +187,10 @@ With ``level0``:
   with each level's own land mask. ERF gives each cell of a finer level the
   SST, surface current and coverage of the level-0 cell it lies in.
 
-With ``finest``, level 0 exchanges as above, and each finer level then puts its
-own remapped values over the ones it took from the level below:
+With ``finest``, level 0 exchanges as above. Each finer level k of a solver then
+receives fields remapped from level k of the other solver, or from the other
+solver's finest level if it has fewer than k levels, and puts them over the
+ones it took from the level below:
 
 * A cell that the other solver's grids on that level fully cover is replaced.
 * A cell they do not reach keeps the value from the level below.
@@ -195,10 +198,12 @@ own remapped values over the ones it took from the level below:
   covered. It takes the average of the two, weighted by the covered area. Land
   in the other solver's grid counts as covered.
 
-This suits runs that refine about the same region in both solvers; the two
-finer grids need not line up. It has these requirements:
+The two solvers may refine different regions, and the same region need not line
+up between them. A level whose region the other solver does not refine keeps the
+values from the level below there. A solver with more levels than the other
+gets fields on its extra levels remapped from the other's finest level, so the
+remap is done at its own resolution. It has these requirements:
 
-* Both solvers must have the same number of levels at startup.
 * The grids must not change, since each level's weights are built once. A
   positive ``amr.regrid_int``, ``erf.regrid_int`` or ``remora.regrid_int``
   stops the run, and so does an ERF nest whose file starts after the run does.
