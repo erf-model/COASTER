@@ -13,9 +13,9 @@
 # 5. The exchange plotfiles carry level 1, and the covered fraction there is 1: the two
 #    patches are the same region.
 # 6. Different regions: with only REMORA refined, REMORA's level 1 takes fields remapped from
-#    ERF's level 0 onto its own cells, which differ from those it fills from its level 0;
-#    with only ERF refined, the run finishes; with the patches offset, part of REMORA's
-#    level 1 lies outside ERF's and its covered fraction there is below 1.
+#    ERF's level 0, which covers it fully; with only ERF refined, ERF's level 1 takes them
+#    from REMORA's level 0; with the patches offset, part of REMORA's level 1 lies outside
+#    ERF's and its covered fraction there is below 1.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE)
   if(NOT DEFINED ${_var})
@@ -218,16 +218,47 @@ _expect_abort(resolution "driver.exchange_resolution must be level0 or finest"
   "driver.exchange_resolution=all")
 
 # 6. Different regions
-# REMORA refined, ERF not: REMORA's level 1 reads ERF's level 0
-_run_case(remora_only_level0 TRUE _log "driver.atm2ocn_mode=state" "erf.box1.max_level=0")
+# The level-1 covered fractions in the atmos->ocean exchange plotfile of run _tag, one per box
+# and per minimum and maximum
+function(_a2o_level1_cover _tag _out)
+  set(_dir "${_work_dir}/${_tag}/exchange_a2o00001")
+  if(NOT EXISTS "${_dir}/Header")
+    message(FATAL_ERROR "Run '${_tag}' wrote no exchange plotfile")
+  endif()
+  file(STRINGS "${_dir}/Header" _vars)
+  list(FIND _vars "cover" _icover)
+  math(EXPR _icover "${_icover} - 2")
+  _min_max_lines("${_dir}/Level_1/Cell_H" _lines)
+  set(_covers "")
+  foreach(_line IN LISTS _lines)
+    string(REPLACE "," ";" _vals "${_line}")
+    list(GET _vals ${_icover} _v)
+    list(APPEND _covers "${_v}")
+  endforeach()
+  if("${_covers}" STREQUAL "")
+    message(FATAL_ERROR "Run '${_tag}' gives no level-1 covered fraction")
+  endif()
+  set(${_out} "${_covers}" PARENT_SCOPE)
+endfunction()
+set(_one "^(1\\.00000000[0-9]*e[+]00|9\\.99999999[0-9]*e-01)$")
+
+# REMORA refined, ERF not: REMORA's level 1 reads ERF's level 0, which covers all of it.
+# The two level-0 grids are the same, so the remapped values equal those REMORA fills from
+# its own level 0, and only the weights and the covered fraction show the pairing.
 _run_case(remora_only TRUE _log "driver.atm2ocn_mode=state" "erf.box1.max_level=0"
-  "driver.exchange_resolution=finest")
+  "driver.exchange_resolution=finest" "driver.plot_int_exchange=1")
 file(READ "${_log}" _contents)
 if(NOT _contents MATCHES "remap weights onto REMORA level 1 from ERF level 0")
   message(FATAL_ERROR "With only REMORA refined, no weights were built from ERF's level 0 "
                       "onto REMORA's level 1:\n${_contents}")
 endif()
-_expect_level1_fluxes_differ(remora_only_level0 remora_only 1)
+_a2o_level1_cover(remora_only _covers)
+foreach(_v IN LISTS _covers)
+  if(NOT "${_v}" MATCHES "${_one}")
+    message(FATAL_ERROR "With only REMORA refined, its level-1 covered fraction is ${_v}, "
+                        "not 1: ${_covers}")
+  endif()
+endforeach()
 
 # ERF refined, REMORA not: ERF's level 1 reads REMORA's level 0
 _run_case(erf_only TRUE _log "driver.atm2ocn_mode=state" "remora.box1.max_level=0"
@@ -242,23 +273,14 @@ endif()
 # no ERF level-1 cells over them
 _run_case(offset TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
   "driver.plot_int_exchange=1" "erf.box1.in_box_lo=20000" "4000" "erf.box1.in_box_hi=40000" "16000")
-set(_hdr "${_work_dir}/offset/exchange_a2o00001/Header")
-if(NOT EXISTS "${_hdr}")
-  message(FATAL_ERROR "The offset run wrote no exchange plotfile")
-endif()
-file(STRINGS "${_hdr}" _vars)
-list(FIND _vars "cover" _icover)
-math(EXPR _icover "${_icover} - 2")
-_min_max_lines("${_work_dir}/offset/exchange_a2o00001/Level_1/Cell_H" _lines)
+_a2o_level1_cover(offset _covers)
 set(_partial FALSE)
-foreach(_line IN LISTS _lines)
-  string(REPLACE "," ";" _vals "${_line}")
-  list(GET _vals ${_icover} _v)
-  if(NOT "${_v}" MATCHES "^(1\\.00000000[0-9]*e[+]00|9\\.99999999[0-9]*e-01)$")
+foreach(_v IN LISTS _covers)
+  if(NOT "${_v}" MATCHES "${_one}")
     set(_partial TRUE)
   endif()
 endforeach()
 if(NOT _partial)
   message(FATAL_ERROR "With the patches offset, REMORA's level-1 covered fraction is 1 "
-                      "everywhere: ${_lines}")
+                      "everywhere: ${_covers}")
 endif()
