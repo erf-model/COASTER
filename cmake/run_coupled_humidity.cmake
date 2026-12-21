@@ -13,8 +13,13 @@
 #   default   - likewise with REMORA's default humidity: REMORA's state must differ, or
 #               the humidity does not matter to this run and same_rh shows nothing
 #   uncovered - ERF covers only the western half of the ocean: the cells outside it hold
-#               REMORA's default 0.776, not zero, and those inside it still equal
-#               rel_humidity
+#               -1, which tells REMORA there is no value there, and those inside it still
+#               equal rel_humidity
+#   own_rh    - the same with remora.air_humidity set and the lane forced to ERF: in the
+#               eastern cells, far enough from ERF's edge, REMORA's surface temperature
+#               after the step equals that of own_rh_ref, the same run with the lane left
+#               to REMORA, and differs from that of uncovered, which has REMORA's default
+#               humidity. So REMORA uses its own humidity where ERF has no value.
 #   dry       - without a moisture model the lane stays with REMORA
 #   dry_erf   - asking for ERF's lane in that run stops at start-up
 
@@ -91,11 +96,11 @@ function(_run_case _tag _outcome _expect)
 endfunction()
 
 # The values of a variable along the west-east line of cells through the middle of the
-# domain, in the lowest level of a 3D plotfile, to 10 decimals
-function(_west_east_line _plotfile _var _out)
+# domain at height _z, to 10 decimals. _z = 0 is ERF's lowest level, and -3.75 REMORA's top.
+function(_west_east_line _plotfile _var _z _out)
   set(_slice "${_plotfile}_${_var}.slice")
   execute_process(
-    COMMAND "${FEXTRACT_EXE}" -d 0 -z 0 -e -p 10 -v "${_var}" -s "${_slice}" "${_plotfile}"
+    COMMAND "${FEXTRACT_EXE}" -d 0 -z ${_z} -e -p 10 -v "${_var}" -s "${_slice}" "${_plotfile}"
     OUTPUT_VARIABLE _ext
     ERROR_VARIABLE _ext
     RESULT_VARIABLE _ext_result
@@ -138,8 +143,8 @@ set(_from_erf "\n +Qair +ERF +packed by ERF")
 # ---- moist: the lane is ERF's relative humidity ------------------------------
 _run_case("moist" "pass" "${_from_erf}" "erf.moisture_model=SatAdj")
 set(_moist_a2o "${_work_dir}/moist/exchange_a2o00000")
-_west_east_line("${_moist_a2o}" "Qair" _moist_lane)
-_west_east_line("${_work_dir}/moist/erfplt00001" "rel_humidity" _moist_rh)
+_west_east_line("${_moist_a2o}" "Qair" 0 _moist_lane)
+_west_east_line("${_work_dir}/moist/erfplt00001" "rel_humidity" 0 _moist_rh)
 list(LENGTH _moist_rh _n_moist)
 if(_n_moist EQUAL 0 OR NOT _moist_lane STREQUAL _moist_rh)
   message(FATAL_ERROR
@@ -176,10 +181,10 @@ if(_agrees)
 endif()
 
 # ---- uncovered: ocean cells outside ERF's domain ------------------------------
-_run_case("uncovered" "pass" "${_from_erf}" "erf.moisture_model=SatAdj"
-  "erf.prob_hi=25000 20000 9000" "erf.n_cell=25 20 48")
-_west_east_line("${_work_dir}/uncovered/exchange_a2o00000" "Qair" _lane)
-_west_east_line("${_work_dir}/uncovered/erfplt00001" "rel_humidity" _expected)
+set(_west_half "erf.prob_hi=25000 20000 9000" "erf.n_cell=25 20 48")
+_run_case("uncovered" "pass" "${_from_erf}" "erf.moisture_model=SatAdj" ${_west_half})
+_west_east_line("${_work_dir}/uncovered/exchange_a2o00000" "Qair" 0 _lane)
+_west_east_line("${_work_dir}/uncovered/erfplt00001" "rel_humidity" 0 _expected)
 list(LENGTH _expected _n_covered)
 list(LENGTH _lane _n_ocean)
 if(NOT _n_covered GREATER 0 OR NOT _n_covered LESS _n_ocean)
@@ -187,13 +192,48 @@ if(NOT _n_covered GREATER 0 OR NOT _n_covered LESS _n_ocean)
 endif()
 foreach(_i RANGE ${_n_covered} ${_n_ocean})
   if(_i LESS _n_ocean)
-    list(APPEND _expected "7.7600000000e-01")
+    list(APPEND _expected "-1.0000000000e+00")
   endif()
 endforeach()
 if(NOT _lane STREQUAL _expected)
   message(FATAL_ERROR
     "With ERF over part of the ocean, Qair is\n${_lane}\nexpected\n${_expected}")
 endif()
+
+# ---- own_rh: REMORA's humidity where ERF has no value ---------------------------
+# Neither the deck's humidity nor the default: 0.5
+set(_own_rh 0.5)
+_run_case("own_rh" "pass" "\n +Qair +ERF +forced by driver.atm2ocn_lane_source.Qair=erf"
+  "erf.moisture_model=SatAdj" ${_west_half}
+  "driver.atm2ocn_lane_source.Qair=erf" "remora.air_humidity=${_own_rh}")
+_run_case("own_rh_ref" "pass" "${_withheld}" "erf.moisture_model=SatAdj" ${_west_half}
+  "driver.atm2ocn_lane_source.Qair=remora" "remora.air_humidity=${_own_rh}")
+foreach(_tag uncovered own_rh own_rh_ref)
+  _west_east_line("${_work_dir}/${_tag}/remoraplt00001" "temp" -3.75 _sst_${_tag})
+endforeach()
+# Cells within 5 of ERF's edge may feel the covered cells in one step
+math(EXPR _first_far "${_n_covered} + 5")
+math(EXPR _last "${_n_ocean} - 1")
+if(_first_far GREATER _last)
+  message(FATAL_ERROR "No ocean cell lies 5 cells beyond ERF's edge")
+endif()
+foreach(_i RANGE ${_first_far} ${_last})
+  list(GET _sst_own_rh ${_i} _own)
+  list(GET _sst_own_rh_ref ${_i} _ref)
+  list(GET _sst_uncovered ${_i} _def)
+  if(NOT _own STREQUAL _ref)
+    message(FATAL_ERROR
+      "In ocean cell ${_i}, outside ERF, REMORA's surface temperature is ${_own} with the "
+      "lane from ERF and ${_ref} with remora.air_humidity = ${_own_rh} alone, so REMORA "
+      "did not use its own humidity where ERF has no value.")
+  endif()
+  if(_own STREQUAL _def)
+    message(FATAL_ERROR
+      "In ocean cell ${_i} REMORA's surface temperature is the same with "
+      "remora.air_humidity = ${_own_rh} as with the default, so this test cannot tell "
+      "which humidity REMORA used there.")
+  endif()
+endforeach()
 
 # ---- dry: the lane is withheld ------------------------------------------------
 # Without a moisture model ERF accepts only a dry sounding: the deck's with its third
@@ -213,5 +253,5 @@ _run_case("dry_erf" "stop" "ERF's pack does not fill the Qair" ${_dry_args}
 
 message(STATUS
   "Qair equals ERF's relative humidity (${_moist_rh}) in ${_n_moist} cells, REMORA uses it "
-  "as one, ${_n_covered} of ${_n_ocean} cells take it when ERF covers part of the ocean, "
-  "and it is withheld without moisture")
+  "as one, ${_n_covered} of ${_n_ocean} cells take it when ERF covers part of the ocean "
+  "and the others REMORA's own, and it is withheld without moisture")

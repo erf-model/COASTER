@@ -216,7 +216,9 @@ ERF's, for example 0.05 g/kg at 20 °C and 80% relative humidity.
 
 REMORA reads a value of 2 or more as specific humidity in g/kg, which
 ``remora.air_humidity`` may hold in a standalone run. The lane never carries
-specific humidity.
+specific humidity. It carries -1 in a cell the atmosphere has no value for (see
+:ref:`sec:UncoveredCells`), and REMORA
+uses its own ``remora.air_humidity`` there.
 
 .. _sec:RainLane:
 

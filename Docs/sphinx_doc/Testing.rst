@@ -155,8 +155,11 @@ Other tests
    (see :ref:`sec:HumidityLane`). With a moisture model it equals ERF's
    ``rel_humidity`` on the lowest level, and REMORA ends in the same state as
    with ``remora.air_humidity`` set to that value, but not as with its default.
-   With ERF over half of the ocean, the rest holds 0.776. Without a moisture
-   model the lane is withheld, and asking for ERF's stops at startup.
+   With ERF over half of the ocean, the rest holds -1, and with
+   ``remora.air_humidity`` set and the lane forced to ERF, REMORA's surface
+   temperature in those cells is the same as with the lane left to REMORA, and
+   differs from that with the default humidity. Without a moisture model the
+   lane is withheld, and asking for ERF's stops at startup.
 
 ``reproducer_lane_provenance``
    Runs ``inputs_oneway`` three times, once per contract and averaging

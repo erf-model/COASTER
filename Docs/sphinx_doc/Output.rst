@@ -363,7 +363,9 @@ none. ``driver.plot_file_exchange_a2o`` and ``driver.plot_file_exchange_o2a``
 set the file name prefixes (defaults ``exchange_a2o`` and ``exchange_o2a``).
 Each plotfile directory contains an ``exchange_info`` file that records each lane's contract membership, character and whether it was
 time-averaged. Plotfiles of time-averaged fields are stamped at the interval
-midpoint.
+midpoint. The atmosphere-to-ocean fields are written as ERF packed them, before
+REMORA receives them, so ``Qair`` holds -1 where the atmosphere has no value
+(see :ref:`sec:UncoveredCells`).
 
 With ``driver.exchange_resolution = finest`` the plotfiles hold every level, and
 an extra field ``cover``: the fraction of each cell covered by the other
