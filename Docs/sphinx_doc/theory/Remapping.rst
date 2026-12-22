@@ -123,9 +123,9 @@ the atmosphere's, receives a per-lane fallback:
 So only ``Patm`` and ``Tair`` are forced with typical atmospheric values, and
 ``Qair`` with REMORA's own humidity. For the wind and flux lanes, an uncovered
 cell is neither forced nor coupled. REMORA land cells receive the same
-fallbacks. The exchange plotfiles and the verbose lane minimum and maximum
-show the lanes as ERF packed them, so ``Qair`` is -1 there in uncovered and
-land cells. The fallback is an assignment, not retention: the remap zeroes the
+fallbacks. The exchange plotfiles show the lanes as ERF packed them, so ``Qair``
+is -1 there in uncovered and land cells. The verbose lane minimum and maximum
+leave out land cells, so they show -1 only for uncovered ocean cells. The fallback is an assignment, not retention: the remap zeroes the
 destination first and then writes the fallback, so a value set before the remap
 does not survive on the lanes that are remapped.
 

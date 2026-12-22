@@ -603,8 +603,8 @@ elseif(COASTER_ENABLE_TESTS)
     )
   endif()
 
-  # REMORA must receive ERF's relative humidity as a fraction, with a plausible
-  # value where ERF does not reach, and keep its own when ERF has no moisture.
+  # REMORA must receive ERF's relative humidity as a fraction, and use its own
+  # where ERF does not reach and when ERF has no moisture model.
   if(FEXTRACT_EXE)
     add_test(
       NAME reproducer_coupled_humidity
