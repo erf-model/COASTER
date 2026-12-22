@@ -261,7 +261,9 @@ foreach(_v IN LISTS _covers)
 endforeach()
 
 # ERF refined, REMORA not: ERF's level 1 reads REMORA's level 0
-_run_case(erf_only TRUE _log "driver.atm2ocn_mode=state" "remora.box1.max_level=0"
+# REMORA rejects a refinement box with max_level = 0, so it gets a criterion that tags nothing
+_run_case(erf_only TRUE _log "driver.atm2ocn_mode=state" "remora.refinement_indicators=none"
+  "remora.none.field_name=temp" "remora.none.value_greater=1000"
   "driver.exchange_resolution=finest")
 file(READ "${_log}" _contents)
 if(NOT _contents MATCHES "remap weights onto ERF level 1 from REMORA level 0")
