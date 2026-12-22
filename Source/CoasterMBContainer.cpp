@@ -1225,8 +1225,7 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
 {
     using namespace amrex;
     m_fine.clear();
-    m_fine_finest_atm = 0;
-    m_fine_finest_ocn = 0;
+    m_fine_finest_a2o = 0;
     if (!m_exchange_on_fine_levels) { return; }
 
     const int finest_atm = ERFFinestLevel(m_erf);
@@ -1251,9 +1250,12 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
                   delayed + ".");
         }
     }
-    const int finest = std::max(finest_atm, finest_ocn);
-    if (finest == 0) {
-        Print() << "[driver] driver.exchange_resolution = finest with one level: "
+    if (finest_ocn > finest_atm) {
+        Print() << "[driver] ERF's finest level is " << finest_atm << ", so REMORA fills levels "
+                << finest_atm + 1 << " to " << finest_ocn << " from the level below.\n";
+    }
+    if (finest_atm == 0) {
+        Print() << "[driver] driver.exchange_resolution = finest with one ERF level: "
                    "the exchange is on level 0 only.\n";
         return;
     }
@@ -1261,28 +1263,23 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
         static_cast<int>(m_atm_refinement.ref_ratio.size()) >= finest_atm &&
         static_cast<int>(m_ocn_refinement.ref_ratio.size()) >= finest_ocn,
         "driver.exchange_resolution = finest: a refinement ratio is missing for a level.");
-    m_fine_finest_atm = finest_atm;
-    m_fine_finest_ocn = finest_ocn;
+    m_fine_finest_a2o = std::min(finest_atm, finest_ocn);
 
     const int n_o2a = static_cast<int>(m_ocean_to_atmos_storage.size());
-    m_fine.resize(finest + 1);
+    m_fine.resize(finest_atm + 1);
     Box dom_atm = m_geom.Domain();
     Box dom_ocn = m_geom_ocn.Domain();
-    for (int lev = 1; lev <= finest; ++lev) {
+    for (int lev = 1; lev <= finest_atm; ++lev) {
         auto& F = m_fine[lev];
-        F.has_atm = (lev <= finest_atm);
         F.has_ocn = (lev <= finest_ocn);
-        F.src_atm = std::min(lev, finest_atm);
         F.src_ocn = std::min(lev, finest_ocn);
 
-        if (F.has_atm) {
-            const IntVect& ra = m_atm_refinement.ref_ratio[lev-1];
-            dom_atm.refine(IntVect(ra[0], ra[1], 1));
-            F.geom_atm.define(dom_atm, &m_geom.ProbDomain(), CoordSys::cartesian, m_is_periodic.data());
-            ERFGetOceanToAtmosSurfaceLayout(m_erf, F.ba_atm, F.dm_atm, lev);
-            AMREX_ALWAYS_ASSERT_WITH_MESSAGE(dom_atm.contains(F.ba_atm.minimalBox()),
-                "driver.exchange_resolution = finest: an ERF level's boxes lie outside its refined domain.");
-        }
+        const IntVect& ra = m_atm_refinement.ref_ratio[lev-1];
+        dom_atm.refine(IntVect(ra[0], ra[1], 1));
+        F.geom_atm.define(dom_atm, &m_geom.ProbDomain(), CoordSys::cartesian, m_is_periodic.data());
+        ERFGetOceanToAtmosSurfaceLayout(m_erf, F.ba_atm, F.dm_atm, lev);
+        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(dom_atm.contains(F.ba_atm.minimalBox()),
+            "driver.exchange_resolution = finest: an ERF level's boxes lie outside its refined domain.");
         if (F.has_ocn) {
             const IntVect& ro = m_ocn_refinement.ref_ratio[lev-1];
             dom_ocn.refine(IntVect(ro[0], ro[1], 1));
@@ -1309,7 +1306,7 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
             F.cover_a2o = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0, HostArenaInfo());
             F.cover_a2o->setVal(0.0);
         }
-        if (F.has_atm && m_use_two_way_coupling) {
+        if (m_use_two_way_coupling) {
             F.weight_o2a = std::make_unique<MultiFab>(F.ba_atm, F.dm_atm, MAX_STENCIL_SIZE, 0, HostArenaInfo());
             F.index_o2a = std::make_unique<iMultiFab>(F.ba_atm, F.dm_atm, 3 * MAX_STENCIL_SIZE, 0, HostArenaInfo());
             F.valid_o2a = std::make_unique<iMultiFab>(F.ba_atm, F.dm_atm, 1, 0, HostArenaInfo());
@@ -1323,16 +1320,13 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
             }
             F.o2a = GetVecOfPtrs(F.o2a_storage);
         }
-        Print() << "[driver] exchange on level " << lev << ":";
-        if (F.has_atm) {
-            Print() << " ERF " << F.ba_atm.size() << " boxes covering " << F.ba_atm.numPts()
-                    << " of " << dom_atm.numPts() << " cells"
-                    << (m_use_two_way_coupling ? ", from REMORA level " + std::to_string(F.src_ocn)
-                                               : std::string{}) << ";";
-        }
+        Print() << "[driver] exchange on level " << lev << ": ERF " << F.ba_atm.size()
+                << " boxes covering " << F.ba_atm.numPts() << " of " << dom_atm.numPts() << " cells"
+                << (m_use_two_way_coupling ? ", from REMORA level " + std::to_string(F.src_ocn)
+                                           : std::string{});
         if (F.has_ocn) {
-            Print() << " REMORA " << F.ba_ocn.size() << " boxes covering " << F.ba_ocn.numPts()
-                    << " of " << dom_ocn.numPts() << " cells, from ERF level " << F.src_atm;
+            Print() << "; REMORA " << F.ba_ocn.size() << " boxes covering " << F.ba_ocn.numPts()
+                    << " of " << dom_ocn.numPts() << " cells, from ERF level " << lev;
         }
         Print() << "\n";
     }
@@ -1343,7 +1337,7 @@ CoasterMBContainer::FineRemapAtmosToOcean (int lev)
 {
     auto& F = m_fine[lev];
     AMREX_ALWAYS_ASSERT(F.has_ocn);
-    RemapLevel L = FineRemapInputs(F.src_atm, lev);
+    RemapLevel L = FineRemapInputs(lev, lev);
     L.weight_a2o = F.weight_a2o.get();
     L.index_a2o = F.index_a2o.get();
     L.cover_a2o = F.cover_a2o.get();
@@ -1354,7 +1348,6 @@ CoasterMBContainer::RemapLevel
 CoasterMBContainer::FineRemapOceanToAtmos (int lev)
 {
     auto& F = m_fine[lev];
-    AMREX_ALWAYS_ASSERT(F.has_atm);
     RemapLevel L = FineRemapInputs(lev, F.src_ocn);
     L.weight_o2a = F.weight_o2a.get();
     L.index_o2a = F.index_o2a.get();
@@ -1448,13 +1441,13 @@ CoasterMBContainer::ApplyOceanToAtmosOnLevels (const amrex::Vector<amrex::MultiF
 void
 CoasterMBContainer::PackAtmosToOceanOnFineLevels (amrex::Real time)
 {
-    // Onto REMORA level lev, from ERF level src_atm
+    // Onto REMORA level lev, from ERF level lev
     for (int lev = 1; lev <= FineAtmosToOceanFinestLevel(); ++lev) {
         auto& F = m_fine[lev];
         const amrex::MultiFab* mskr = nullptr;
         REMORAGetMasks(m_remora, &mskr, nullptr, nullptr, lev);
         ERFPackAtmosphericStates(m_erf, F.a2o_active, time, *F.weight_a2o, *F.index_a2o,
-                                 MAX_STENCIL_SIZE, mskr, F.src_atm);
+                                 MAX_STENCIL_SIZE, mskr, lev);
         AbortOnNonFinite("PackAtmosphericStates (finer level)", F.a2o_active,
                          m_atmos_to_ocean_active_names);
     }
@@ -1745,6 +1738,12 @@ CoasterMBContainer::NormalizeWeightsAndCheckConservation (amrex::MultiFab& weigh
         "index sentinel, so that cell will receive 0 rather than its lane fallback.");
 
     const amrex::Long n_covered = n_cells - n_uncovered;
+    if (n_covered == 0 && finer_level) {
+        amrex::Print() << "[driver] remap (" << label << "): no destination cell overlaps a source "
+                       << "cell on this level, so every cell keeps the value from the level below. "
+                       << "Expect this where the two solvers' refined regions are apart.\n";
+        return;
+    }
     if (n_covered == 0) {
         amrex::Print() << "[driver] WARNING remap (" << label << "): no destination cell overlaps any "
                        << "source cell. Every weight is zero, so this coupling direction carries no "
@@ -2405,10 +2404,10 @@ CoasterMBContainer::BuildRemapWeights ()
         auto& F = m_fine[lev];
         if (F.has_ocn) {
             amrex::Print() << "[driver] remap weights onto REMORA level " << lev
-                           << " from ERF level " << F.src_atm << "\n";
+                           << " from ERF level " << lev << "\n";
             const RemapLevel fine = FineRemapAtmosToOcean(lev);
             if (m_remap_spherical) {
-                BuildERFCornerMesh(F.src_atm);
+                BuildERFCornerMesh(lev);
                 BuildERFStagingPlan(fine);
             }
             BuildAtmosToOceanWeights(fine);
@@ -2417,7 +2416,7 @@ CoasterMBContainer::BuildRemapWeights ()
             MoveToDefaultArena(F.cover_a2o);
             FreeSphericalRemapInputs();
         }
-        if (F.has_atm && m_use_two_way_coupling) {
+        if (m_use_two_way_coupling) {
             amrex::Print() << "[driver] remap weights onto ERF level " << lev
                            << " from REMORA level " << F.src_ocn << "\n";
             const RemapLevel fine = FineRemapOceanToAtmos(lev);
@@ -4523,7 +4522,7 @@ CoasterMBContainer::WriteExchangePlotfiles (amrex::Real o2a_time,
     // Finer levels: the solvers' masks are level-0 layouts, so these reductions are unmasked
     for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
         const std::string suffix = " level " + std::to_string(lev);
-        if (m_use_two_way_coupling && m_fine[lev].has_atm) {
+        if (m_use_two_way_coupling) {
             ValidateFields(("Exchange validation ocean->atmos" + suffix).c_str(),
                            m_fine[lev].o2a, m_ocean_to_atmos_names, o2a_time, ocean_step, true);
         }

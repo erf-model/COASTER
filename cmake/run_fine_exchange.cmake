@@ -12,10 +12,12 @@
 # 4. A regrid interval stops the run with a message naming the reason.
 # 5. The exchange plotfiles carry level 1, and the covered fraction there is 1: the two
 #    patches are the same region.
-# 6. Different regions: with only REMORA refined, REMORA's level 1 takes fields remapped from
-#    ERF's level 0, which covers it fully; with only ERF refined, ERF's level 1 takes them
-#    from REMORA's level 0; with the patches offset, part of REMORA's level 1 lies outside
-#    ERF's and its covered fraction there is below 1.
+# 6. Different levels and regions. With only REMORA refined, REMORA fills level 1 from its
+#    level 0, so its output is the same as when exchanging on level 0 only. With REMORA one
+#    level deeper than ERF, level 1 exchanges and the run finishes. With only ERF refined,
+#    ERF's level 1 takes fields from REMORA's level 0, which covers it fully. With the
+#    patches offset, REMORA's level 1 is covered by ERF's in one part and not in the other.
+#    With the patches apart, nothing is remapped on level 1 and the run finishes.
 
 foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE)
   if(NOT DEFINED ${_var})
@@ -218,15 +220,18 @@ _expect_abort(resolution "driver.exchange_resolution must be level0 or finest"
   "driver.exchange_resolution=all")
 
 # 6. Different regions
-# The level-1 covered fractions in the atmos->ocean exchange plotfile of run _tag, one per box
-# and per minimum and maximum
-function(_a2o_level1_cover _tag _out)
-  set(_dir "${_work_dir}/${_tag}/exchange_a2o00001")
+# The level-1 covered fractions in the exchange plotfile of run _tag in direction _dirn (a2o
+# or o2a): each box's minimum and maximum
+function(_level1_cover _tag _dirn _out)
+  set(_dir "${_work_dir}/${_tag}/exchange_${_dirn}00001")
   if(NOT EXISTS "${_dir}/Header")
     message(FATAL_ERROR "Run '${_tag}' wrote no exchange plotfile")
   endif()
   file(STRINGS "${_dir}/Header" _vars)
   list(FIND _vars "cover" _icover)
+  if(_icover LESS 0)
+    message(FATAL_ERROR "Run '${_tag}' wrote no cover field in its ${_dirn} exchange plotfile")
+  endif()
   math(EXPR _icover "${_icover} - 2")
   _min_max_lines("${_dir}/Level_1/Cell_H" _lines)
   set(_covers "")
@@ -242,47 +247,74 @@ function(_a2o_level1_cover _tag _out)
 endfunction()
 set(_one "^(1\\.00000000[0-9]*e[+]00|9\\.99999999[0-9]*e-01)$")
 
-# REMORA refined, ERF not: REMORA's level 1 reads ERF's level 0, which covers all of it.
-# The two level-0 grids are the same, so the remapped values equal those REMORA fills from
-# its own level 0, and only the weights and the covered fraction show the pairing.
+# Stops unless the log of the last run contains _text
+function(_expect_in_log _tag _text)
+  file(READ "${_log}" _contents)
+  string(FIND "${_contents}" "${_text}" _at)
+  if(_at LESS 0)
+    message(FATAL_ERROR "Run '${_tag}' did not print '${_text}':\n${_contents}")
+  endif()
+endfunction()
+
+# REMORA refined, ERF not
+_run_case(remora_only_level0 TRUE _log "driver.atm2ocn_mode=state" "erf.box1.max_level=0")
 _run_case(remora_only TRUE _log "driver.atm2ocn_mode=state" "erf.box1.max_level=0"
-  "driver.exchange_resolution=finest" "driver.plot_int_exchange=1")
-file(READ "${_log}" _contents)
-if(NOT _contents MATCHES "remap weights onto REMORA level 1 from ERF level 0")
-  message(FATAL_ERROR "With only REMORA refined, no weights were built from ERF's level 0 "
-                      "onto REMORA's level 1:\n${_contents}")
+  "driver.exchange_resolution=finest")
+_expect_in_log(remora_only "so REMORA fills levels 1 to 1 from the level below")
+execute_process(COMMAND "${FCOMPARE_EXE}" "${_work_dir}/remora_only_level0/remoraplt00002"
+                        "${_work_dir}/remora_only/remoraplt00002"
+                OUTPUT_VARIABLE _text ERROR_VARIABLE _text)
+if(NOT _text MATCHES "PLOTFILES? AGREE")
+  message(FATAL_ERROR "With only REMORA refined, exchanging on every level changes REMORA's "
+                      "output:\n${_text}")
 endif()
-_a2o_level1_cover(remora_only _covers)
+
+# REMORA one level deeper than ERF
+_run_case(remora_deeper TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
+  "remora.max_level=2" "remora.refinement_indicators=box1" "box2" "remora.box2.max_level=2"
+  "remora.box2.in_box_lo=14000" "6000" "remora.box2.in_box_hi=26000" "14000")
+_expect_in_log(remora_deeper "remap weights onto REMORA level 1 from ERF level 1")
+_expect_in_log(remora_deeper "so REMORA fills levels 2 to 2 from the level below")
+
+# ERF refined, REMORA not. REMORA rejects a refinement box with max_level = 0, so it gets a
+# criterion that tags nothing.
+_run_case(erf_only TRUE _log "driver.atm2ocn_mode=state" "remora.refinement_indicators=none"
+  "remora.none.field_name=temp" "remora.none.value_greater=1000"
+  "driver.exchange_resolution=finest" "driver.plot_int_exchange=1")
+_expect_in_log(erf_only "remap weights onto ERF level 1 from REMORA level 0")
+_level1_cover(erf_only o2a _covers)
 foreach(_v IN LISTS _covers)
   if(NOT "${_v}" MATCHES "${_one}")
-    message(FATAL_ERROR "With only REMORA refined, its level-1 covered fraction is ${_v}, "
+    message(FATAL_ERROR "With only ERF refined, its level-1 covered fraction is ${_v}, "
                         "not 1: ${_covers}")
   endif()
 endforeach()
-
-# ERF refined, REMORA not: ERF's level 1 reads REMORA's level 0
-# REMORA rejects a refinement box with max_level = 0, so it gets a criterion that tags nothing
-_run_case(erf_only TRUE _log "driver.atm2ocn_mode=state" "remora.refinement_indicators=none"
-  "remora.none.field_name=temp" "remora.none.value_greater=1000"
-  "driver.exchange_resolution=finest")
-file(READ "${_log}" _contents)
-if(NOT _contents MATCHES "remap weights onto ERF level 1 from REMORA level 0")
-  message(FATAL_ERROR "With only ERF refined, no weights were built from REMORA's level 0 "
-                      "onto ERF's level 1:\n${_contents}")
-endif()
 
 # Patches offset by half their width in x: REMORA's level-1 cells west of ERF's patch have
 # no ERF level-1 cells over them
 _run_case(offset TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
   "driver.plot_int_exchange=1" "erf.box1.in_box_lo=20000" "4000" "erf.box1.in_box_hi=40000" "16000")
-_a2o_level1_cover(offset _covers)
-set(_partial FALSE)
+_level1_cover(offset a2o _covers)
+set(_covered FALSE)
+set(_uncovered FALSE)
 foreach(_v IN LISTS _covers)
-  if(NOT "${_v}" MATCHES "${_one}")
-    set(_partial TRUE)
+  if("${_v}" MATCHES "${_one}")
+    set(_covered TRUE)
+  elseif("${_v}" MATCHES "^0\\.0+e[+]00$")
+    set(_uncovered TRUE)
   endif()
 endforeach()
-if(NOT _partial)
-  message(FATAL_ERROR "With the patches offset, REMORA's level-1 covered fraction is 1 "
-                      "everywhere: ${_covers}")
+if(NOT _covered OR NOT _uncovered)
+  message(FATAL_ERROR "With the patches offset, REMORA's level-1 covered fraction should be 1 "
+                      "in part of the patch and 0 in another: ${_covers}")
+endif()
+
+# Patches apart in x
+_run_case(apart TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
+  "erf.box1.in_box_lo=34000" "4000" "erf.box1.in_box_hi=46000" "16000")
+_expect_in_log(apart "no destination cell overlaps a source cell on this level")
+file(READ "${_log}" _contents)
+if(_contents MATCHES "carries no forcing")
+  message(FATAL_ERROR "With the patches apart, the driver warns that the exchange carries no "
+                      "forcing:\n${_contents}")
 endif()

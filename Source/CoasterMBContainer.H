@@ -117,8 +117,8 @@ public:
 
     // What one remap's weights are built from and into: ERF level lev_atm and REMORA level
     // lev_ocn, their geometries, extents and cell counts. The two are the same level except
-    // where one solver has fewer levels and gives its finest. A finer level covers only its
-    // own boxes, given here (empty: the whole domain).
+    // where an ERF level finer than REMORA's finest reads REMORA's finest. A finer level
+    // covers only its own boxes, given here (empty: the whole domain).
     struct RemapLevel {
         int lev_atm = 0;
         int lev_ocn = 0;
@@ -174,8 +174,10 @@ private:
     void PackOceanToAtmos (amrex::Vector<amrex::MultiFab*>& state, amrex::Real time);
 
     // The exchange on the finer levels (driver.exchange_resolution = finest). Level k of
-    // each solver receives from level k of the other, or from the other's finest level
-    // where it has fewer, with weights built for that pair.
+    // each solver receives from level k of the other, with weights built for that pair. An
+    // ERF level finer than REMORA's finest receives from REMORA's finest. A REMORA level
+    // finer than ERF's finest receives nothing: REMORA interpolates it from the level below,
+    // which is smooth, where a remap would give every cell under one ERF cell the same value.
     void AllocateFineExchangeLevels ();
     // The remap onto REMORA level lev, and the one onto ERF level lev
     RemapLevel FineRemapAtmosToOcean (int lev);
@@ -462,12 +464,11 @@ private:
     // driver.exchange_resolution: "level0" exchanges on level 0 only, and finer levels
     // take their fields from the level below; "finest" exchanges on every level.
     bool m_exchange_on_fine_levels = false;
-    // What one finer level exchanges. Entry k holds ERF level k, the destination of the ocean->atmos remap, if ERF has it,
-    // and REMORA level k, the destination of the atmos->ocean remap, if REMORA has it. Each
-    // remap's source is the other solver's level k or, past its finest, its finest level.
+    // What one finer level exchanges. Entry k holds ERF level k, the destination of the
+    // ocean->atmos remap, and, if REMORA has it, REMORA level k, the destination of the
+    // atmos->ocean remap from ERF level k.
     struct FineExchangeLevel {
-        bool has_atm = false, has_ocn = false;
-        int src_atm = 0;   // ERF level the atmos->ocean remap onto REMORA level k reads
+        bool has_ocn = false;
         int src_ocn = 0;   // REMORA level the ocean->atmos remap onto ERF level k reads
         amrex::BoxArray ba_atm, ba_ocn;
         amrex::DistributionMapping dm_atm, dm_ocn;
@@ -478,15 +479,13 @@ private:
         // a2o_storage in the order of m_atmos_to_ocean_active; o2a_storage as m_ocean_to_atmos
         amrex::Vector<amrex::MultiFab*> a2o_active, o2a;
     };
-    // One entry per level of the solver with more; entry 0 unused, empty without the fine
-    // exchange
+    // One entry per ERF level; entry 0 unused, empty without the fine exchange
     amrex::Vector<FineExchangeLevel> m_fine;
-    int m_fine_finest_atm = 0;   // ERF's finest level under the fine exchange, else 0
-    int m_fine_finest_ocn = 0;   // REMORA's finest level under the fine exchange, else 0
+    int m_fine_finest_a2o = 0;   // finest level both solvers have, under the fine exchange
     int FineExchangeFinestLevel () const { return m_fine.empty() ? 0 : static_cast<int>(m_fine.size()) - 1; }
-    // The finest level that receives atmos->ocean (REMORA's) and ocean->atmos (ERF's)
-    int FineAtmosToOceanFinestLevel () const { return m_fine_finest_ocn; }
-    int FineOceanToAtmosFinestLevel () const { return m_fine_finest_atm; }
+    // The finest REMORA level and the finest ERF level that receive remapped fields
+    int FineAtmosToOceanFinestLevel () const { return m_fine_finest_a2o; }
+    int FineOceanToAtmosFinestLevel () const { return FineExchangeFinestLevel(); }
 
     // Atmosphere -> Ocean (A2O) stencils (live on the REMORA rho layout). Every
     // A2O lane, vectors included, crosses as a cell-centered field, so one set

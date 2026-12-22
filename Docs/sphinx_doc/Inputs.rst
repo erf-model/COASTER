@@ -172,8 +172,8 @@ those, until the solver regrids. See :ref:`CheckpointRestart`.
    * - ``driver.exchange_resolution``
      - ``level0``
      - ``level0``: only level 0 of each solver exchanges fields. ``finest``:
-       each level of one solver receives from the same level of the other, or
-       from the other's finest level where the other has fewer levels.
+       each level of one solver also receives from the same level of the
+       other, as described below.
 
 With ``level0``:
 
@@ -187,22 +187,28 @@ With ``level0``:
   with each level's own land mask. ERF gives each cell of a finer level the
   SST, surface current and coverage of the level-0 cell it lies in.
 
-With ``finest``, level 0 exchanges as above. Each finer level k of a solver then
-receives fields remapped from level k of the other solver, or from the other
-solver's finest level if it has fewer than k levels, and puts them over the
-ones it took from the level below:
+With ``finest``, level 0 exchanges as above. Each finer level then receives
+fields remapped from a level of the other solver, its source level, and puts
+them over the ones it took from the level below. The source level is the other
+solver's level of the same number. The two solvers may have different numbers
+of levels:
 
-* A cell that the other solver's grids on that level fully cover is replaced.
+* An ERF level finer than REMORA's finest takes REMORA's finest as its source.
+* A REMORA level finer than ERF's finest has no source, and interpolates every
+  field in space from the level below, as with ``level0``. ERF has no more
+  detail to give it, and a remap would give all the cells under one ERF cell
+  the same value, with jumps at the ERF cell edges.
+
+Where a level has a source level:
+
+* A cell that the source level's grids fully cover is replaced.
 * A cell they do not reach keeps the value from the level below.
 * A cell at the edge of the other solver's refined region is only partly
   covered. It takes the average of the two, weighted by the covered area. Land
   in the other solver's grid counts as covered.
 
-The two solvers may refine different regions, and the same region need not line
-up between them. A level whose region the other solver does not refine keeps the
-values from the level below there. A solver with more levels than the other
-gets fields on its extra levels remapped from the other's finest level, so the
-remap is done at its own resolution. It has these requirements:
+The two solvers may refine different regions, and the two finer grids need not
+line up. ``finest`` has these requirements:
 
 * The grids must not change, since each level's weights are built once. A
   positive ``amr.regrid_int``, ``erf.regrid_int`` or ``remora.regrid_int``
