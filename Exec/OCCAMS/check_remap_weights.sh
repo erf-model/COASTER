@@ -67,7 +67,7 @@ case_table=(
   "smoke_coawst|inputs_OCCAMS_smoke|driver.remap_donor_fill=coawst"
   "twoway|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.fixed_dt=10.0;remora.fixed_dt=20.0;remora.ndtfast=20"
   "twoway_timing|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.plot_int_1=-1;remora.plot_int=-1;driver.plot_int_exchange=-1"
-  "twoway_fine|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.fixed_dt=10.0;remora.fixed_dt=20.0;remora.ndtfast=20;driver.exchange_resolution=finest;amr.max_level=1;amr.n_error_buf=0;erf.refinement_indicators=box1;erf.box1.max_level=1;erf.box1.in_box_lo=400000 600000;erf.box1.in_box_hi=500000 730000;remora.refinement_indicators=box1;remora.box1.max_level=1;remora.box1.in_box_lo=440000 590000;remora.box1.in_box_hi=580000 740000;amrex.fpe_trap_invalid=0"
+  "twoway_fine|inputs_OCCAMS_state|driver.remap_frame=spherical;erf.fixed_dt=10.0;remora.fixed_dt=20.0;remora.ndtfast=20;driver.exchange_resolution=finest;amr.max_level=1;amr.n_error_buf=0;erf.refinement_indicators=box1;erf.box1.max_level=1;erf.box1.in_box_lo=400000 600000;erf.box1.in_box_hi=500000 730000;remora.refinement_indicators=box1;remora.box1.max_level=1;remora.box1.in_box_lo=440000 590000;remora.box1.in_box_hi=580000 740000"
 )
 # twoway_fine refines the ocean off Point Reyes (lon -124.0 to -122.9, lat 37.1 to 38.3).
 # The two grids are different projections, so the same region has different x and y in
