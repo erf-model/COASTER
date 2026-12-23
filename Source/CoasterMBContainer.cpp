@@ -1,9 +1,11 @@
 #include "CoasterMBContainer.H"
+#include "AverageDownExchange.H"
 #include "StandaloneSolverRuns.H"
 
 #include <AMReX.H>
 #include <AMReX_BLProfiler.H>
 #include <AMReX_Math.H>
+#include <AMReX_MultiFabUtil.H>
 #include <AMReX_NonLocalBC.H>
 #include <AMReX_ParmParse.H>
 #include <AMReX_PlotFileUtil.H>
@@ -1417,6 +1419,42 @@ CoasterMBContainer::PackOceanToAtmosOnFineLevels (amrex::Real time)
                                       erf_is_land, F.src_ocn);
         }
         AbortOnNonFinite("PackSurfaceState (finer level)", F.o2a, m_ocean_to_atmos_names);
+    }
+}
+
+void
+CoasterMBContainer::AverageDownOceanToAtmos (const amrex::Vector<amrex::MultiFab*>& state)
+{
+    BL_PROFILE("Driver::AverageDownOceanToAtmos");
+    for (int lev = FineOceanToAtmosFinestLevel(); lev > 0; --lev) {
+        const auto& F = m_fine[lev];
+        const auto& B = m_fine[lev-1];
+        // Only the ERF cells that take the ocean's values are averaged, and only such cells
+        // are changed
+        const amrex::MultiFab fine_valid = amrex::ToMultiFab(*F.valid_o2a);
+        const amrex::MultiFab crse_valid = amrex::ToMultiFab(lev > 1 ? *B.valid_o2a : *m_valid_o2a_mf);
+        const amrex::IntVect& r = m_atm_refinement.ref_ratio[lev-1];
+        AverageDownExchangedFields(F.o2a, *F.cover_o2a, &fine_valid, lev > 1 ? B.o2a : state,
+                                   B.cover_o2a.get(), &crse_valid, amrex::IntVect(r[0], r[1], 1));
+    }
+}
+
+void
+CoasterMBContainer::AverageDownAtmosToOcean (const amrex::Vector<amrex::MultiFab*>& states)
+{
+    BL_PROFILE("Driver::AverageDownAtmosToOcean");
+    for (int lev = FineAtmosToOceanFinestLevel(); lev > 0; --lev) {
+        const auto& F = m_fine[lev];
+        const auto& B = m_fine[lev-1];
+        // Only wet REMORA cells are averaged, and only wet cells are changed
+        const amrex::MultiFab* fine_mskr = nullptr;
+        const amrex::MultiFab* crse_mskr = nullptr;
+        REMORAGetMasks(m_remora, &fine_mskr, nullptr, nullptr, lev);
+        REMORAGetMasks(m_remora, &crse_mskr, nullptr, nullptr, lev-1);
+        const amrex::IntVect& r = m_ocn_refinement.ref_ratio[lev-1];
+        AverageDownExchangedFields(F.a2o_active, *F.cover_a2o, fine_mskr,
+                                   lev > 1 ? B.a2o_active : states,
+                                   B.cover_a2o.get(), crse_mskr, amrex::IntVect(r[0], r[1], 1));
     }
 }
 
@@ -4759,6 +4797,7 @@ CoasterMBContainer::AdvanceBlocks (int ocean_steps)
             BL_PROFILE("Driver::Pack_Surface");
             PackOceanToAtmos(state, time);
             PackOceanToAtmosOnFineLevels(time);
+            AverageDownOceanToAtmos(state);
 
             MaybeInjectDebugNaN(state, m_ocean_to_atmos_names, false);
             AbortOnNonFinite("PackSurfaceState", state, m_ocean_to_atmos_names);
@@ -4789,6 +4828,7 @@ CoasterMBContainer::AdvanceBlocks (int ocean_steps)
             ERFPackAtmosphericStates(m_erf, states, time, *m_weight_a2o_mf, *m_index_a2o_mf,
                                     MAX_STENCIL_SIZE, mskr);
             PackAtmosToOceanOnFineLevels(time);
+            AverageDownAtmosToOcean(states);
             static int cloud_warn_count = 0;
             constexpr int cloud_warn_limit = 5;
             constexpr amrex::Real cloud_tol = 1.0e-6;

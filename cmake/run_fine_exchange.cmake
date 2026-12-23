@@ -18,13 +18,16 @@
 #    ERF's level 1 takes fields from REMORA's level 0, which covers it fully. With the
 #    patches offset, REMORA's level 1 is covered by ERF's in one part and not in the other.
 #    With the patches apart, nothing is remapped on level 1 and the run finishes.
+# 7. With grids that do not line up, level 0's exchanged fields are the mean of level 1's under
+#    the patch, in both directions.
 
-foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE)
+foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE
+        AVERAGE_DOWN_EXE)
   if(NOT DEFINED ${_var})
     message(FATAL_ERROR "${_var} is required")
   endif()
 endforeach()
-foreach(_exe "${COASTER_EXE}" "${FCOMPARE_EXE}")
+foreach(_exe "${COASTER_EXE}" "${FCOMPARE_EXE}" "${AVERAGE_DOWN_EXE}")
   if(NOT EXISTS "${_exe}")
     message(FATAL_ERROR "Missing executable: ${_exe}")
   endif()
@@ -317,4 +320,15 @@ file(READ "${_log}" _contents)
 if(_contents MATCHES "carries no forcing")
   message(FATAL_ERROR "With the patches apart, the driver warns that the exchange carries no "
                       "forcing:\n${_contents}")
+endif()
+
+# 7. REMORA with 40 cells in x to ERF's 50. On grids that line up, the mean of level 1's
+#    remapped values is level 0's own, and the check would pass without the averaging.
+_run_case(averaged TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
+  "driver.plot_int_exchange=1" "remora.n_cell=40" "20" "40")
+execute_process(COMMAND "${AVERAGE_DOWN_EXE}" "${_work_dir}/averaged/exchange_a2o00001"
+                        "${_work_dir}/averaged/exchange_o2a00001"
+                OUTPUT_VARIABLE _text ERROR_VARIABLE _text RESULT_VARIABLE _result)
+if(NOT _result EQUAL 0)
+  message(FATAL_ERROR "The exchanged fields on level 0 are not the mean of level 1's:\n${_text}")
 endif()
