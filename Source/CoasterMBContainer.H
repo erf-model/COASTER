@@ -184,6 +184,10 @@ private:
     RemapLevel FineRemapOceanToAtmos (int lev);
     RemapLevel FineRemapInputs (int lev_atm, int lev_ocn);
     void PackOceanToAtmosOnFineLevels (amrex::Real time);
+    // Average the packed fields of each finer level onto the level below, from the finest
+    // down to level 0's fields, given here
+    void AverageDownOceanToAtmos (const amrex::Vector<amrex::MultiFab*>& state);
+    void AverageDownAtmosToOcean (const amrex::Vector<amrex::MultiFab*>& states);
     void ApplyOceanToAtmosOnLevels (const amrex::Vector<amrex::MultiFab*>& state, amrex::Real time);
     void PackAtmosToOceanOnFineLevels (amrex::Real time);
     void ApplyAtmosToOceanOnLevels (const amrex::Vector<amrex::MultiFab*>& states, amrex::Real time);

@@ -18,13 +18,17 @@
 #    ERF's level 1 takes fields from REMORA's level 0, which covers it fully. With the
 #    patches offset, REMORA's level 1 is covered by ERF's in one part and not in the other.
 #    With the patches apart, nothing is remapped on level 1 and the run finishes.
+# 7. With grids that do not line up, level 0's exchanged fields are the mean of level 1's under
+#    the patch, in both directions. With the patch edges inside level-0 cells, level 0's own
+#    remapped value counts for the part level 1 does not cover.
 
-foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE)
+foreach(_var COASTER_EXE COASTER_SOURCE_DIR MPIEXEC_EXECUTABLE MPIEXEC_NUMPROC_FLAG FCOMPARE_EXE
+        AVERAGE_DOWN_EXE)
   if(NOT DEFINED ${_var})
     message(FATAL_ERROR "${_var} is required")
   endif()
 endforeach()
-foreach(_exe "${COASTER_EXE}" "${FCOMPARE_EXE}")
+foreach(_exe "${COASTER_EXE}" "${FCOMPARE_EXE}" "${AVERAGE_DOWN_EXE}")
   if(NOT EXISTS "${_exe}")
     message(FATAL_ERROR "Missing executable: ${_exe}")
   endif()
@@ -318,3 +322,34 @@ if(_contents MATCHES "carries no forcing")
   message(FATAL_ERROR "With the patches apart, the driver warns that the exchange carries no "
                       "forcing:\n${_contents}")
 endif()
+
+# 7. REMORA with 40 cells in x to ERF's 50. On grids that line up, the mean of level 1's
+#    remapped values is level 0's own, and the check would pass without the averaging.
+_run_case(averaged TRUE _log "driver.atm2ocn_mode=state" "driver.exchange_resolution=finest"
+  "driver.plot_int_exchange=1" "remora.n_cell=40" "20" "40")
+execute_process(COMMAND "${AVERAGE_DOWN_EXE}" mean "${_work_dir}/averaged/exchange_a2o00001"
+                        "${_work_dir}/averaged/exchange_o2a00001"
+                OUTPUT_VARIABLE _text ERROR_VARIABLE _text RESULT_VARIABLE _result)
+if(NOT _result EQUAL 0)
+  message(FATAL_ERROR "The exchanged fields on level 0 are not the mean of level 1's:\n${_text}")
+endif()
+
+# On the west side REMORA's patch starts inside an ERF level-0 cell, and on the east side ERF's
+# ends inside a REMORA one. The two runs' solutions differ slightly by the time of these
+# exchanges, by about 2e-12 of the SST and 4e-10 of the wind, which sets the tolerances. Leaving
+# the uncovered part out changes the SST by about 8e-9.
+set(_edge_args "driver.atm2ocn_mode=state" "driver.plot_int_exchange=1" "remora.n_cell=40" "20" "40"
+  "erf.box1.in_box_hi=29000" "16000"
+  "remora.box1.in_box_lo=12500" "4000" "remora.box1.in_box_hi=32500" "16000")
+_run_case(edges_level0 TRUE _log ${_edge_args})
+_run_case(edges TRUE _log ${_edge_args} "driver.exchange_resolution=finest")
+foreach(_case "o2a;1e-10" "a2o;1e-7")
+  list(GET _case 0 _dirn)
+  list(GET _case 1 _tol)
+  execute_process(COMMAND "${AVERAGE_DOWN_EXE}" edge "${_work_dir}/edges/exchange_${_dirn}00001"
+                          "${_work_dir}/edges_level0/exchange_${_dirn}00001" ${_tol}
+                  OUTPUT_VARIABLE _text ERROR_VARIABLE _text RESULT_VARIABLE _result)
+  if(NOT _result EQUAL 0)
+    message(FATAL_ERROR "Level 0 is wrong where level 1 is partly covered (${_dirn}):\n${_text}")
+  endif()
+endforeach()

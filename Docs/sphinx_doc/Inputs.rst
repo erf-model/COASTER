@@ -207,6 +207,14 @@ Where a level has a source level:
   covered. It takes the average of the two, weighted by the covered area. Land
   in the other solver's grid counts as covered.
 
+The fields are then averaged down, from the finest level that received any to
+level 0, as each solver averages its own solution. A coarse cell under finer
+cells that are fully covered takes the mean of their remapped values in place of
+its own. If they are only partly covered, its own remapped value counts for the
+rest, so at the edge of the other solver's refined region the coarse value is
+only close to the mean of the finer ones. The mean is over water cells. Land
+cells, and ERF cells that take no ocean values, do not change.
+
 The two solvers may refine different regions, and the two finer grids need not
 line up. ``finest`` has these requirements:
 

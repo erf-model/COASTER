@@ -372,8 +372,9 @@ the receiving solver that takes remapped fields, and an extra field ``cover``:
 the fraction of each cell covered by the grids of the level it is remapped from,
 0 where the cell has no remapped value. It is set to 1 on level 0. If only level
 0 takes remapped fields, the plotfile has that level alone and no ``cover``. The
-finer levels hold the remapped values alone, before the
-receiving solver combines them with the level below.
+finer levels hold the remapped values alone, before the receiving solver
+combines them with the level below. Every level but the finest holds its fields
+after the averages of the finer levels are put on it.
 
 Remap weights
 -------------

@@ -535,6 +535,23 @@ elseif(COASTER_ENABLE_TESTS)
     )
   endif()
 
+  # The driver's average of exchanged fields from a finer level onto the level below. Given
+  # exchange plotfiles, the program checks theirs (cmake/run_fine_exchange.cmake)
+  add_executable(test_average_down_exchange tests/test_average_down_exchange.cpp)
+  target_include_directories(test_average_down_exchange PRIVATE Source)
+  target_link_libraries(test_average_down_exchange PRIVATE AMReX::amrex)
+  if(_coaster_cuda)
+    setup_target_for_cuda_compilation(test_average_down_exchange)
+  endif()
+  if(COASTER_ENABLE_MPI AND MPIEXEC_EXECUTABLE)
+    add_test(NAME average_down_exchange
+      COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+              $<TARGET_FILE:test_average_down_exchange>)
+    set_tests_properties(average_down_exchange PROPERTIES
+      LABELS "coupling;amr;parallel"
+      PROCESSORS 2)
+  endif()
+
   # The same patch with driver.exchange_resolution = finest: each solver's level 1 exchanges
   # with the other's (cmake/run_fine_exchange.cmake)
   if(COASTER_ENABLE_MPI AND MPIEXEC_EXECUTABLE AND FCOMPARE_EXE)
@@ -549,6 +566,7 @@ elseif(COASTER_ENABLE_TESTS)
         -DMPIEXEC_PREFLAGS=${MPIEXEC_PREFLAGS}
         -DCOASTER_RRTMGP_DIR=${COASTER_RRTMGP_DIR}
         -DFCOMPARE_EXE=${FCOMPARE_EXE}
+        -DAVERAGE_DOWN_EXE=$<TARGET_FILE:test_average_down_exchange>
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_fine_exchange.cmake"
     )
     set_tests_properties(reproducer_fine_exchange
