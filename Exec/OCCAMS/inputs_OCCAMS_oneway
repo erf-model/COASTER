@@ -19,12 +19,13 @@ driver.ocean_time_offset  = 49939200.0
 #
 # Left to inputs_REMORA on purpose: SWrad/LWrad, since this case runs ERF without
 # radiation and naming either "erf" aborts rather than passing a lane ERF never
-# wrote, and Qair, which inputs_REMORA sets to a constant relative humidity. ERF
-# can supply Qair: driver.atm2ocn_lane_source.Qair = erf selects it. Rain comes
-# from ERF's Kessler surface accumulation, as its mean rate over each exchange.
+# wrote. Rain comes from ERF's Kessler surface accumulation, as its mean rate over
+# each exchange. Qair is ERF's relative humidity; the constant in inputs_REMORA
+# applies only where ERF has no value.
 driver.atm2ocn_lane_source.Uwind = erf
 driver.atm2ocn_lane_source.Vwind = erf
 driver.atm2ocn_lane_source.Patm  = erf
+driver.atm2ocn_lane_source.Qair  = erf
 driver.atm2ocn_lane_source.Tair  = erf
 driver.atm2ocn_lane_source.cloud = erf
 driver.atm2ocn_lane_source.rain  = erf
