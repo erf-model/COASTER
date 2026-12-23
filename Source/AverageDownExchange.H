@@ -9,27 +9,29 @@
 namespace coaster
 {
 
-// Averages the remapped fields of one level onto the level below, so that a coarse cell
-// under finer cells holds the mean of what they receive.
+// Averages the remapped fields of one level onto the level below.
 //
-// A finer cell receives cover * remapped + (1 - cover) * (value from the level below), and
-// the mean is over the finer cells that take exchanged values (fine_mask nonzero). So with
-// C the mean of cover over those cells and r their cover-weighted mean of remapped values,
-// a coarse cell becomes C * r + (1 - C) * (its own value).
+// The mean is over the finer cells that take exchanged values (fine_mask nonzero), whether
+// remapped on their own level or taken from the level below. With C the mean of fine_cover
+// over those cells and r their cover-weighted mean of remapped values, a coarse cell becomes
+// C * r + (1 - C) * (its own remapped value): the mean itself where the finer cells are fully
+// covered. fine_cover must be 0 where a finer cell has no remapped value.
 //
-// If the coarse level is itself a finer level, its remapped values count only for its own
-// covered fraction, crse_cover. The averaged values stand for the part C of that fraction,
-// and crse_cover itself does not change. A cell with crse_cover = 0 has no remapped value
-// and stays without one.
+// crse_cover is the coarse level's own covered fraction, 0 where it has no remapped value.
+// - On a finer level, the coarse cell's values count only for that fraction. The averaged
+//   values stand for the part C of it. crse_cover does not change, so a cell where it is 0
+//   stays without a value.
+// - On level 0 (crse_is_level0), which has no level below to fall back on, every value counts
+//   in full, and a cell with crse_cover = 0 holds only a placeholder, so it takes r whole.
 //
 // Coarse cells with crse_mask = 0, or with no covered finer cell, are unchanged. A null mask
-// takes every cell, a null crse_cover is 1, and null lanes are skipped. ratio is 1 in z.
+// takes every cell, and null lanes are skipped. ratio is 1 in z.
 inline void
 AverageDownExchangedFields (const amrex::Vector<amrex::MultiFab*>& fine,
                             const amrex::MultiFab& fine_cover, const amrex::MultiFab* fine_mask,
                             const amrex::Vector<amrex::MultiFab*>& crse,
-                            const amrex::MultiFab* crse_cover, const amrex::MultiFab* crse_mask,
-                            const amrex::IntVect& ratio)
+                            const amrex::MultiFab& crse_cover, const amrex::MultiFab* crse_mask,
+                            const amrex::IntVect& ratio, bool crse_is_level0)
 {
     using namespace amrex;
     AMREX_ALWAYS_ASSERT(fine.size() == crse.size());
@@ -101,7 +103,7 @@ AverageDownExchangedFields (const amrex::Vector<amrex::MultiFab*>& fine,
             count_c.ParallelCopy(count, 0, 0, 2);
             sum_c.define(ba, dm, 1, 0);
             cmask = mask_on(ba, dm, crse_mask);
-            ccover = mask_on(ba, dm, crse_cover);
+            ccover = mask_on(ba, dm, &crse_cover);
         }
         AMREX_ALWAYS_ASSERT(count_c.boxArray() == ba && count_c.DistributionMap() == dm);
         sum_c.setVal(Real(0.0));
@@ -114,14 +116,16 @@ AverageDownExchangedFields (const amrex::Vector<amrex::MultiFab*>& fine,
             auto const& c = ccover.const_array(mfi);
             ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int k)
             {
-                if (w(i,j,k) != Real(0.0) && n(i,j,k,1) > Real(0.0) && c(i,j,k) > Real(0.0)) {
-                    // Of the coarse cell's covered fraction, the share the average stands for.
-                    // The divisors are positive here, and are floored because a vectorized
-                    // loop may also divide on the cells the condition skips.
+                const bool has_value = c(i,j,k) > Real(0.0);
+                if (w(i,j,k) != Real(0.0) && n(i,j,k,1) > Real(0.0) && (has_value || crse_is_level0)) {
+                    // The part of the coarse cell's own values that the average replaces, at
+                    // most 1. The divisors are positive here, and are floored because a
+                    // vectorized loop may also divide on the cells the condition skips.
                     const Real tiny = std::numeric_limits<Real>::min();
                     const Real mean = s(i,j,k) / amrex::max(n(i,j,k,1), tiny);
-                    const Real share = amrex::min(Real(1.0),
-                        n(i,j,k,1) / amrex::max(n(i,j,k,0) * c(i,j,k), tiny));
+                    const Real own = !has_value ? Real(0.0) : (crse_is_level0 ? Real(1.0) : c(i,j,k));
+                    const Real share = n(i,j,k,1)
+                        / amrex::max(n(i,j,k,0) * own, amrex::max(n(i,j,k,1), tiny));
                     v(i,j,k) = share * mean + (Real(1.0) - share) * v(i,j,k);
                 }
             });

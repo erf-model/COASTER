@@ -1334,6 +1334,25 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
     }
 }
 
+namespace {
+// 1 where a cell has a source cell in its remap stencil, else 0
+amrex::MultiFab
+LevelZeroAtmosToOceanHasValue (const amrex::iMultiFab& index)
+{
+    using namespace amrex;
+    MultiFab has_value(index.boxArray(), index.DistributionMap(), 1, 0);
+    for (MFIter mfi(has_value, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
+        auto const& h = has_value.array(mfi);
+        auto const& idx = index.const_array(mfi);
+        ParallelFor(mfi.tilebox(), [=] AMREX_GPU_DEVICE (int i, int j, int k)
+        {
+            h(i,j,k) = (idx(i,j,k,0) >= 0) ? Real(1.0) : Real(0.0);
+        });
+    }
+    return has_value;
+}
+}
+
 CoasterMBContainer::RemapLevel
 CoasterMBContainer::FineRemapAtmosToOcean (int lev)
 {
@@ -1426,16 +1445,33 @@ void
 CoasterMBContainer::AverageDownOceanToAtmos (const amrex::Vector<amrex::MultiFab*>& state)
 {
     BL_PROFILE("Driver::AverageDownOceanToAtmos");
+    using namespace amrex;
     for (int lev = FineOceanToAtmosFinestLevel(); lev > 0; --lev) {
         const auto& F = m_fine[lev];
         const auto& B = m_fine[lev-1];
-        // Only the ERF cells that take the ocean's values are averaged, and only such cells
-        // are changed
-        const amrex::MultiFab fine_valid = amrex::ToMultiFab(*F.valid_o2a);
-        const amrex::MultiFab crse_valid = amrex::ToMultiFab(lev > 1 ? *B.valid_o2a : *m_valid_o2a_mf);
-        const amrex::IntVect& r = m_atm_refinement.ref_ratio[lev-1];
-        AverageDownExchangedFields(F.o2a, *F.cover_o2a, &fine_valid, lev > 1 ? B.o2a : state,
-                                   B.cover_o2a.get(), &crse_valid, amrex::IntVect(r[0], r[1], 1));
+        // Only coarse cells that take the ocean's values are changed. Every finer water cell
+        // in one takes them too: its own, or the coarse cell's where it has none.
+        const iMultiFab& valid = lev > 1 ? *B.valid_o2a : *m_valid_o2a_mf;
+        const MultiFab crse_valid = amrex::ToMultiFab(valid);
+        MultiFab fine_water(F.ba_atm, F.dm_atm, 1, 0);
+        fine_water.setVal(Real(1.0));
+        const iMultiFab* erf_is_land = nullptr;
+        ERFGetLandMask(m_erf, &erf_is_land, lev);
+        if (erf_is_land != nullptr) {
+            const MultiFab land = amrex::ToMultiFab(*erf_is_land);
+            fine_water.setVal(Real(0.0));
+            fine_water.ParallelCopy(land, 0, 0, 1);
+            fine_water.mult(Real(-1.0), 0);
+            fine_water.plus(Real(1.0), 0);
+        }
+        // The covered fraction is also set where the ocean's cells are dry or too thin a
+        // part of the ERF cell to be used
+        MultiFab fine_cover = amrex::ToMultiFab(*F.valid_o2a);
+        MultiFab::Multiply(fine_cover, *F.cover_o2a, 0, 0, 1, 0);
+        const IntVect& r = m_atm_refinement.ref_ratio[lev-1];
+        AverageDownExchangedFields(F.o2a, fine_cover, &fine_water, lev > 1 ? B.o2a : state,
+                                   lev > 1 ? *B.cover_o2a : crse_valid, &crse_valid,
+                                   IntVect(r[0], r[1], 1), lev == 1);
     }
 }
 
@@ -1443,18 +1479,25 @@ void
 CoasterMBContainer::AverageDownAtmosToOcean (const amrex::Vector<amrex::MultiFab*>& states)
 {
     BL_PROFILE("Driver::AverageDownAtmosToOcean");
-    for (int lev = FineAtmosToOceanFinestLevel(); lev > 0; --lev) {
+    using namespace amrex;
+    const int finest = FineAtmosToOceanFinestLevel();
+    if (finest == 0) { return; }
+    // 1 where level 0 has a remapped value. Elsewhere it holds a placeholder, such as the
+    // negative humidity that REMORA replaces with its own constant, which must not be averaged.
+    const MultiFab level0_has_value = LevelZeroAtmosToOceanHasValue(*m_index_a2o_mf);
+    for (int lev = finest; lev > 0; --lev) {
         const auto& F = m_fine[lev];
         const auto& B = m_fine[lev-1];
         // Only wet REMORA cells are averaged, and only wet cells are changed
-        const amrex::MultiFab* fine_mskr = nullptr;
-        const amrex::MultiFab* crse_mskr = nullptr;
+        const MultiFab* fine_mskr = nullptr;
+        const MultiFab* crse_mskr = nullptr;
         REMORAGetMasks(m_remora, &fine_mskr, nullptr, nullptr, lev);
         REMORAGetMasks(m_remora, &crse_mskr, nullptr, nullptr, lev-1);
-        const amrex::IntVect& r = m_ocn_refinement.ref_ratio[lev-1];
+        const IntVect& r = m_ocn_refinement.ref_ratio[lev-1];
         AverageDownExchangedFields(F.a2o_active, *F.cover_a2o, fine_mskr,
                                    lev > 1 ? B.a2o_active : states,
-                                   B.cover_a2o.get(), crse_mskr, amrex::IntVect(r[0], r[1], 1));
+                                   lev > 1 ? *B.cover_a2o : level0_has_value, crse_mskr,
+                                   IntVect(r[0], r[1], 1), lev == 1);
     }
 }
 
