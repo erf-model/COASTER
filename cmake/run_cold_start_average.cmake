@@ -16,7 +16,7 @@
 # its reference at zero tolerance.
 #
 # What the check can distinguish depends on the configuration. Without
-# COASTER_RRTMGP_DIR, radiation is off and SWrad, LWrad, Qair and cloud are
+# COASTER_RRTMGP_DIR, radiation is off and SWrad, LWrad and cloud are
 # constant over the first two steps of this deck, so for those lanes f1 = f2
 # and a wrong weight would go unnoticed. With COASTER_RRTMGP_DIR set, SWrad
 # and LWrad vary as well.

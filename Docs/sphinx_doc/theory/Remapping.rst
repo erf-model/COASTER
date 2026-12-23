@@ -117,14 +117,17 @@ the atmosphere's, receives a per-lane fallback:
    * - all eight flux lanes
      - 0
    * - ``Qair``
-     - Not remapped; withheld, so REMORA's own ``remora.air_humidity``
-       stands
+     - -1, which means the atmosphere has no value: REMORA replaces it with
+       its own ``remora.air_humidity`` as it receives the lanes
 
-So only ``Patm`` and ``Tair`` are forced with standard-atmosphere values. For
-the wind and flux lanes, an uncovered cell is neither forced nor coupled. The
-fallback is an assignment, not retention: the remap zeroes the destination
-first and then writes the fallback, so a value set before the remap does not
-survive on the lanes that are remapped.
+So only ``Patm`` and ``Tair`` are forced with typical atmospheric values, and
+``Qair`` with REMORA's own humidity. For the wind and flux lanes, an uncovered
+cell is neither forced nor coupled. REMORA land cells receive the same
+fallbacks. The exchange plotfiles show the lanes as ERF packed them, so ``Qair``
+is -1 there in uncovered and land cells. The verbose lane minimum and maximum
+leave out land cells, so they show -1 only for uncovered ocean cells. The fallback is an assignment, not retention: the remap zeroes the
+destination first and then writes the fallback, so a value set before the remap
+does not survive on the lanes that are remapped.
 
 .. _sec:DonorFill:
 

@@ -32,8 +32,8 @@ namespace coaster::coupling
 //                                northward at cell centers
 //    2   Patm    Pair, MSLP     derived "pressure" field  vec_Pair; solverChoice.Pair;          Pa (driver SI), mb in
 //                                (base via p0_comp)       Pair_data_from_file                    some REMORA paths
-//    3   RH      RH, Hair,      derived rel_humidity      solverChoice.Hair (RH) and/or         0-1 (driver)
-//                RELH           from moisture state        vec_qair (specific humidity path)
+//    3   RH      RH, Hair,      vapor pressure over its   vec_qair                               0-1
+//                RELH           saturation value (water)
 //    4   Tair    Tair, T2       derived near-sfc temp     vec_Tair; solverChoice.Tair;          K (driver), C in
 //                                (RhoTheta/moisture)      Tair_data_from_file                    REMORA internals/IO
 //    5   Cloud   cloud, CLDFRA  ERF::cloud_fraction       vec_cloud; solverChoice.cloud;         0-1
@@ -80,7 +80,7 @@ namespace coaster::coupling
 // - RH may arrive as percent in some legacy forcing paths; normalize to 0-1 in the driver contract.
 // - REMORA temperature state is often represented internally in Celsius.
 // - Non-synthetic coupling must apply explicit conversions at pack/apply boundaries:
-//   SST C->K for ERF-facing slabs; Tair/RH/qair conversions per active path.
+//   SST C->K for ERF-facing slabs; Tair K->C and Patm Pa->mb for REMORA.
 //   Expected sites: REMORA::ApplyAtmosphericStates and ERF::ApplyOceanSurfaceState.
 // - Flux mode requires explicit sign checks (upward-positive atmospheric vs
 //   downward-positive ocean conventions) before writing SHflux/LHflux/rain/evap slabs.
@@ -245,10 +245,9 @@ inline const amrex::Vector<AtmosToOceanLaneSpec>& AtmosToOceanLaneSpecs ()
         {Uwind,  "Uwind",  "uwind_type", "m s^-1"},
         {Vwind,  "Vwind",  "vwind_type", "m s^-1"},
         {Patm,   "Patm",   "pair_type",  "Pa"},
-        // REMORA reads this as specific humidity or an RH fraction depending on
-        // magnitude (REMORA_bulk_flux.cpp). Unresolved; one reason ERF's
-        // humidity pack is off.
-        {Qair,   "Qair",   "qair_type",  "kg kg^-1 or 0-1"},
+        // Relative humidity. REMORA reads a value below 2 as one, and 2 or more as
+        // specific humidity in g/kg (REMORA_bulk_flux.cpp), so never send kg/kg.
+        {Qair,   "Qair",   "qair_type",  "0-1"},
         {Tair,   "Tair",   "tair_type",  "K"},
         {Cloud,  "cloud",  "cloud_type", "0-1"},
         {Rain,   "rain",   "rain_type",  "kg m^-2 s^-1"},

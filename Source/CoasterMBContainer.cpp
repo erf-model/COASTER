@@ -1823,9 +1823,9 @@ CoasterMBContainer::NormalizeWeightsAndCheckConservation (amrex::MultiFab& weigh
                            << "ApplyConservativeRemap in Submodules/ERF/Source/Coupling/"
                            << "ERF_to_REMORA.cpp branches on the -1 index sentinel and assigns a "
                            << "per-lane fallback: Patm=101325 Pa and Tair=288.15 K are the "
-                           << "standard-atmosphere values; Uwind/Vwind=0 m/s; Cloud, SWrad, LWrad, "
-                           << "Rain, and all eight flux lanes=0.0. Qair is not remapped and REMORA's "
-                           << "remora.air_humidity stands. Thus uncovered Patm/Tair cells "
+                           << "standard-atmosphere values; Qair=-1 marks no value, and REMORA uses "
+                           << "its own remora.air_humidity there; Uwind/Vwind=0 m/s; Cloud, SWrad, LWrad, "
+                           << "Rain, and all eight flux lanes=0.0. Thus uncovered Patm/Qair/Tair cells "
                            << "are forced but not coupled; for wind and flux lanes they are neither "
                            << "forced nor coupled. Expect these along coastlines where the two land "
                            << "masks disagree, or where the ocean grid reaches past the atmosphere.\n";

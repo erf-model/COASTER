@@ -76,7 +76,8 @@ Startup prints one row per atmosphere-to-ocean lane:
    Atmos->ocean lane provenance (configured mode=state)
      lane    source  reason
      Uwind   ERF     packed by ERF
-     Qair    REMORA  ERF does not fill it; REMORA default stands
+     Qair    ERF     packed by ERF
+     cloud   REMORA  ERF does not fill it; REMORA default stands
      rain    REMORA  remora.rain_type or its value set in deck
      LWrad   ERF     packed by ERF; REMORA longwave set to external downward
 
@@ -362,7 +363,9 @@ none. ``driver.plot_file_exchange_a2o`` and ``driver.plot_file_exchange_o2a``
 set the file name prefixes (defaults ``exchange_a2o`` and ``exchange_o2a``).
 Each plotfile directory contains an ``exchange_info`` file that records each lane's contract membership, character and whether it was
 time-averaged. Plotfiles of time-averaged fields are stamped at the interval
-midpoint.
+midpoint. The atmosphere-to-ocean fields are written as ERF packed them, before
+REMORA receives them, so ``Qair`` holds -1 where the atmosphere has no value
+(see :ref:`sec:UncoveredCells`).
 
 With ``driver.exchange_resolution = finest`` each plotfile holds every level of
 the receiving solver that takes remapped fields, and an extra field ``cover``:
