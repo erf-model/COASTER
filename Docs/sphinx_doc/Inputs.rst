@@ -172,7 +172,8 @@ those, until the solver regrids. See :ref:`CheckpointRestart`.
    * - ``driver.exchange_resolution``
      - ``level0``
      - ``level0``: only level 0 of each solver exchanges fields. ``finest``:
-       each level of one solver exchanges with the same level of the other.
+       each level of one solver also receives from the same level of the
+       other, as described below.
 
 With ``level0``:
 
@@ -186,19 +187,29 @@ With ``level0``:
   with each level's own land mask. ERF gives each cell of a finer level the
   SST, surface current and coverage of the level-0 cell it lies in.
 
-With ``finest``, level 0 exchanges as above, and each finer level then puts its
-own remapped values over the ones it took from the level below:
+With ``finest``, level 0 exchanges as above. Each finer level then receives
+fields remapped from a level of the other solver, its source level, and puts
+them over the ones it took from the level below. The source level is the other
+solver's level of the same number. The two solvers may have different numbers
+of levels:
 
-* A cell that the other solver's grids on that level fully cover is replaced.
+* An ERF level finer than REMORA's finest takes REMORA's finest as its source.
+* A REMORA level finer than ERF's finest has no source, and interpolates every
+  field in space from the level below, as with ``level0``. ERF has no more
+  detail to give it, and a remap would give all the cells under one ERF cell
+  the same value, with jumps at the ERF cell edges.
+
+Where a level has a source level:
+
+* A cell that the source level's grids fully cover is replaced.
 * A cell they do not reach keeps the value from the level below.
 * A cell at the edge of the other solver's refined region is only partly
   covered. It takes the average of the two, weighted by the covered area. Land
   in the other solver's grid counts as covered.
 
-This suits runs that refine about the same region in both solvers; the two
-finer grids need not line up. It has these requirements:
+The two solvers may refine different regions, and the two finer grids need not
+line up. ``finest`` has these requirements:
 
-* Both solvers must have the same number of levels at startup.
 * The grids must not change, since each level's weights are built once. A
   positive ``amr.regrid_int``, ``erf.regrid_int`` or ``remora.regrid_int``
   stops the run, and so does an ERF nest whose file starts after the run does.

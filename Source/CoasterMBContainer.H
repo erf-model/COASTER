@@ -115,11 +115,13 @@ public:
     const amrex::MultiFab* GetO2AWeightMultiFab () const { return m_weight_o2a_mf.get(); }
     const amrex::iMultiFab* GetO2AIndexMultiFab () const { return m_index_o2a_mf.get(); }
 
-    // What one level's remap weights are built from and into. Both solvers'
-    // geometries, extents and cell counts on that level; on a finer level the
-    // source covers only its own boxes, given here (empty: the whole domain).
+    // What one remap's weights are built from and into: ERF level lev_atm and REMORA level
+    // lev_ocn, their geometries, extents and cell counts. The two are the same level except
+    // where an ERF level finer than REMORA's finest reads REMORA's finest. A finer level
+    // covers only its own boxes, given here (empty: the whole domain).
     struct RemapLevel {
-        int lev = 0;
+        int lev_atm = 0;
+        int lev_ocn = 0;
         amrex::Geometry geom_atm;
         amrex::Geometry geom_ocn;
         amrex::RealBox atm_rb;
@@ -134,10 +136,10 @@ public:
         amrex::iMultiFab* index_o2a = nullptr;
         amrex::iMultiFab* valid_o2a = nullptr;
         // Finer levels only: the fraction of each destination cell that lies under the
-        // source's cells of the level, land included; 0 where the cell has no remapped value
+        // source level's cells, land included; 0 where the cell has no remapped value
         amrex::MultiFab* cover_a2o = nullptr;
         amrex::MultiFab* cover_o2a = nullptr;
-        // REMORA's rho wet mask and ERF's land mask on this level
+        // REMORA's rho wet mask on lev_ocn and ERF's land mask on lev_atm
         const amrex::MultiFab* remora_mskr = nullptr;
         const amrex::iMultiFab* erf_land = nullptr;
     };
@@ -172,9 +174,15 @@ private:
     void PackOceanToAtmos (amrex::Vector<amrex::MultiFab*>& state, amrex::Real time);
 
     // The exchange on the finer levels (driver.exchange_resolution = finest). Level k of
-    // each solver exchanges with level k of the other, with weights built for that pair.
+    // each solver receives from level k of the other, with weights built for that pair. An
+    // ERF level finer than REMORA's finest receives from REMORA's finest. A REMORA level
+    // finer than ERF's finest receives nothing: REMORA interpolates it from the level below,
+    // which is smooth, where a remap would give every cell under one ERF cell the same value.
     void AllocateFineExchangeLevels ();
-    RemapLevel FineRemap (int lev);
+    // The remap onto REMORA level lev, and the one onto ERF level lev
+    RemapLevel FineRemapAtmosToOcean (int lev);
+    RemapLevel FineRemapOceanToAtmos (int lev);
+    RemapLevel FineRemapInputs (int lev_atm, int lev_ocn);
     void PackOceanToAtmosOnFineLevels (amrex::Real time);
     void ApplyOceanToAtmosOnLevels (const amrex::Vector<amrex::MultiFab*>& state, amrex::Real time);
     void PackAtmosToOceanOnFineLevels (amrex::Real time);
@@ -456,8 +464,12 @@ private:
     // driver.exchange_resolution: "level0" exchanges on level 0 only, and finer levels
     // take their fields from the level below; "finest" exchanges on every level.
     bool m_exchange_on_fine_levels = false;
-    // What one finer level exchanges, on the two solvers' layouts of that level
+    // What one finer level exchanges. Entry k holds ERF level k, the destination of the
+    // ocean->atmos remap, and, if REMORA has it, REMORA level k, the destination of the
+    // atmos->ocean remap from ERF level k.
     struct FineExchangeLevel {
+        bool has_ocn = false;
+        int src_ocn = 0;   // REMORA level the ocean->atmos remap onto ERF level k reads
         amrex::BoxArray ba_atm, ba_ocn;
         amrex::DistributionMapping dm_atm, dm_ocn;
         amrex::Geometry geom_atm, geom_ocn;
@@ -467,9 +479,13 @@ private:
         // a2o_storage in the order of m_atmos_to_ocean_active; o2a_storage as m_ocean_to_atmos
         amrex::Vector<amrex::MultiFab*> a2o_active, o2a;
     };
-    // One entry per level; entry 0 unused, empty without the fine exchange
+    // One entry per ERF level; entry 0 unused, empty without the fine exchange
     amrex::Vector<FineExchangeLevel> m_fine;
+    int m_fine_finest_a2o = 0;   // finest level both solvers have, under the fine exchange
     int FineExchangeFinestLevel () const { return m_fine.empty() ? 0 : static_cast<int>(m_fine.size()) - 1; }
+    // The finest REMORA level and the finest ERF level that receive remapped fields
+    int FineAtmosToOceanFinestLevel () const { return m_fine_finest_a2o; }
+    int FineOceanToAtmosFinestLevel () const { return FineExchangeFinestLevel(); }
 
     // Atmosphere -> Ocean (A2O) stencils (live on the REMORA rho layout). Every
     // A2O lane, vectors included, crosses as a cell-centered field, so one set

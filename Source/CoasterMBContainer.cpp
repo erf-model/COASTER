@@ -1225,15 +1225,11 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
 {
     using namespace amrex;
     m_fine.clear();
+    m_fine_finest_a2o = 0;
     if (!m_exchange_on_fine_levels) { return; }
 
     const int finest_atm = ERFFinestLevel(m_erf);
     const int finest_ocn = REMORAFinestLevel(m_remora);
-    if (finest_atm != finest_ocn) {
-        Abort("driver.exchange_resolution = finest needs the same number of levels in ERF and "
-              "REMORA, but ERF has levels 0 to " + std::to_string(finest_atm) +
-              " and REMORA 0 to " + std::to_string(finest_ocn) + ".");
-    }
     // The fine-level weights are built once, for the grids at startup. Solvers allowed only
     // level 0 have no grids to change.
     if (m_atm_refinement.max_level > 0 || m_ocn_refinement.max_level > 0) {
@@ -1254,8 +1250,12 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
                   delayed + ".");
         }
     }
+    if (finest_ocn > finest_atm) {
+        Print() << "[driver] ERF's finest level is " << finest_atm << ", so REMORA fills levels "
+                << finest_atm + 1 << " to " << finest_ocn << " from the level below.\n";
+    }
     if (finest_atm == 0) {
-        Print() << "[driver] driver.exchange_resolution = finest with one level: "
+        Print() << "[driver] driver.exchange_resolution = finest with one ERF level: "
                    "the exchange is on level 0 only.\n";
         return;
     }
@@ -1263,6 +1263,7 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
         static_cast<int>(m_atm_refinement.ref_ratio.size()) >= finest_atm &&
         static_cast<int>(m_ocn_refinement.ref_ratio.size()) >= finest_ocn,
         "driver.exchange_resolution = finest: a refinement ratio is missing for a level.");
+    m_fine_finest_a2o = std::min(finest_atm, finest_ocn);
 
     const int n_o2a = static_cast<int>(m_ocean_to_atmos_storage.size());
     m_fine.resize(finest_atm + 1);
@@ -1270,37 +1271,41 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
     Box dom_ocn = m_geom_ocn.Domain();
     for (int lev = 1; lev <= finest_atm; ++lev) {
         auto& F = m_fine[lev];
+        F.has_ocn = (lev <= finest_ocn);
+        F.src_ocn = std::min(lev, finest_ocn);
+
         const IntVect& ra = m_atm_refinement.ref_ratio[lev-1];
-        const IntVect& ro = m_ocn_refinement.ref_ratio[lev-1];
         dom_atm.refine(IntVect(ra[0], ra[1], 1));
-        dom_ocn.refine(IntVect(ro[0], ro[1], 1));
         F.geom_atm.define(dom_atm, &m_geom.ProbDomain(), CoordSys::cartesian, m_is_periodic.data());
-        F.geom_ocn.define(dom_ocn, &m_geom_ocn.ProbDomain(), CoordSys::cartesian, m_is_periodic.data());
-
         ERFGetOceanToAtmosSurfaceLayout(m_erf, F.ba_atm, F.dm_atm, lev);
-        REMORAGetAtmosToOceanRhoLayout(m_remora, F.ba_ocn, F.dm_ocn, lev);
-        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(dom_atm.contains(F.ba_atm.minimalBox()) &&
-                                         dom_ocn.contains(F.ba_ocn.minimalBox()),
-            "driver.exchange_resolution = finest: a level's boxes lie outside its refined domain.");
+        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(dom_atm.contains(F.ba_atm.minimalBox()),
+            "driver.exchange_resolution = finest: an ERF level's boxes lie outside its refined domain.");
+        if (F.has_ocn) {
+            const IntVect& ro = m_ocn_refinement.ref_ratio[lev-1];
+            dom_ocn.refine(IntVect(ro[0], ro[1], 1));
+            F.geom_ocn.define(dom_ocn, &m_geom_ocn.ProbDomain(), CoordSys::cartesian, m_is_periodic.data());
+            REMORAGetAtmosToOceanRhoLayout(m_remora, F.ba_ocn, F.dm_ocn, lev);
+            AMREX_ALWAYS_ASSERT_WITH_MESSAGE(dom_ocn.contains(F.ba_ocn.minimalBox()),
+                "driver.exchange_resolution = finest: a REMORA level's boxes lie outside its refined domain.");
 
-        // The lanes need no ghost cells: the receiving solver fills a level's ghost cells
-        // from the level below and then puts the remapped values over its valid cells.
-        F.a2o_storage.resize(coupling::NumAtmosToOceanLayers);
-        F.a2o_accum.resize(coupling::NumAtmosToOceanLayers);
-        for (int idx = 0; idx < coupling::NumAtmosToOceanLayers; ++idx) {
-            F.a2o_storage[idx] = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0);
-            F.a2o_storage[idx]->setVal(0.0);
-            if (idx < static_cast<int>(m_atmos_to_ocean_accumulator_storage.size()) &&
-                m_atmos_to_ocean_accumulator_storage[idx] != nullptr) {
-                F.a2o_accum[idx] = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0);
-                F.a2o_accum[idx]->setVal(0.0);
+            // The lanes need no ghost cells: the receiving solver fills a level's ghost cells
+            // from the level below and then puts the remapped values over its valid cells.
+            F.a2o_storage.resize(coupling::NumAtmosToOceanLayers);
+            F.a2o_accum.resize(coupling::NumAtmosToOceanLayers);
+            for (int idx = 0; idx < coupling::NumAtmosToOceanLayers; ++idx) {
+                F.a2o_storage[idx] = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0);
+                F.a2o_storage[idx]->setVal(0.0);
+                if (idx < static_cast<int>(m_atmos_to_ocean_accumulator_storage.size()) &&
+                    m_atmos_to_ocean_accumulator_storage[idx] != nullptr) {
+                    F.a2o_accum[idx] = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0);
+                    F.a2o_accum[idx]->setVal(0.0);
+                }
             }
+            F.weight_a2o = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, MAX_STENCIL_SIZE, 0, HostArenaInfo());
+            F.index_a2o = std::make_unique<iMultiFab>(F.ba_ocn, F.dm_ocn, 3 * MAX_STENCIL_SIZE, 0, HostArenaInfo());
+            F.cover_a2o = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0, HostArenaInfo());
+            F.cover_a2o->setVal(0.0);
         }
-        F.weight_a2o = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, MAX_STENCIL_SIZE, 0, HostArenaInfo());
-        F.index_a2o = std::make_unique<iMultiFab>(F.ba_ocn, F.dm_ocn, 3 * MAX_STENCIL_SIZE, 0, HostArenaInfo());
-        F.cover_a2o = std::make_unique<MultiFab>(F.ba_ocn, F.dm_ocn, 1, 0, HostArenaInfo());
-        F.cover_a2o->setVal(0.0);
-
         if (m_use_two_way_coupling) {
             F.weight_o2a = std::make_unique<MultiFab>(F.ba_atm, F.dm_atm, MAX_STENCIL_SIZE, 0, HostArenaInfo());
             F.index_o2a = std::make_unique<iMultiFab>(F.ba_atm, F.dm_atm, 3 * MAX_STENCIL_SIZE, 0, HostArenaInfo());
@@ -1316,42 +1321,78 @@ CoasterMBContainer::AllocateFineExchangeLevels ()
             F.o2a = GetVecOfPtrs(F.o2a_storage);
         }
         Print() << "[driver] exchange on level " << lev << ": ERF " << F.ba_atm.size()
-                << " boxes covering " << F.ba_atm.numPts() << " of " << dom_atm.numPts()
-                << " cells, REMORA " << F.ba_ocn.size() << " boxes covering "
-                << F.ba_ocn.numPts() << " of " << dom_ocn.numPts() << " cells\n";
+                << " boxes covering " << F.ba_atm.numPts() << " of " << dom_atm.numPts() << " cells"
+                << (m_use_two_way_coupling ? ", from REMORA level " + std::to_string(F.src_ocn)
+                                           : std::string{});
+        if (F.has_ocn) {
+            Print() << "; REMORA " << F.ba_ocn.size() << " boxes covering " << F.ba_ocn.numPts()
+                    << " of " << dom_ocn.numPts() << " cells, from ERF level " << lev;
+        }
+        Print() << "\n";
     }
 }
 
 CoasterMBContainer::RemapLevel
-CoasterMBContainer::FineRemap (int lev)
+CoasterMBContainer::FineRemapAtmosToOcean (int lev)
 {
     auto& F = m_fine[lev];
-    RemapLevel L;
-    L.lev = lev;
-    L.geom_atm = F.geom_atm;
-    L.geom_ocn = F.geom_ocn;
-    L.atm_rb = m_atm_rb;
-    L.ocn_rb = m_ocn_rb;
-    L.atm_n_cell = {F.geom_atm.Domain().length(0), F.geom_atm.Domain().length(1), m_atm_n_cell[2]};
-    L.ocn_n_cell = {F.geom_ocn.Domain().length(0), F.geom_ocn.Domain().length(1), m_ocn_n_cell[2]};
-    L.atm_cells = F.ba_atm;
-    L.ocn_cells = F.ba_ocn;
+    AMREX_ALWAYS_ASSERT(F.has_ocn);
+    RemapLevel L = FineRemapInputs(lev, lev);
     L.weight_a2o = F.weight_a2o.get();
     L.index_a2o = F.index_a2o.get();
     L.cover_a2o = F.cover_a2o.get();
+    return L;
+}
+
+CoasterMBContainer::RemapLevel
+CoasterMBContainer::FineRemapOceanToAtmos (int lev)
+{
+    auto& F = m_fine[lev];
+    RemapLevel L = FineRemapInputs(lev, F.src_ocn);
     L.weight_o2a = F.weight_o2a.get();
     L.index_o2a = F.index_o2a.get();
     L.valid_o2a = F.valid_o2a.get();
     L.cover_o2a = F.cover_o2a.get();
-    REMORAGetMasks(m_remora, &L.remora_mskr, nullptr, nullptr, lev);
-    ERFGetLandMask(m_erf, &L.erf_land, lev);
+    return L;
+}
+
+// The geometry, cells and masks of ERF level lev_atm and REMORA level lev_ocn. Level 0's
+// cells are the whole domain, so they are left empty.
+CoasterMBContainer::RemapLevel
+CoasterMBContainer::FineRemapInputs (int lev_atm, int lev_ocn)
+{
+    RemapLevel L;
+    L.lev_atm = lev_atm;
+    L.lev_ocn = lev_ocn;
+    L.atm_rb = m_atm_rb;
+    L.ocn_rb = m_ocn_rb;
+    if (lev_atm == 0) {
+        L.geom_atm = m_geom;
+        L.atm_n_cell = m_atm_n_cell;
+    } else {
+        const auto& F = m_fine[lev_atm];
+        L.geom_atm = F.geom_atm;
+        L.atm_n_cell = {F.geom_atm.Domain().length(0), F.geom_atm.Domain().length(1), m_atm_n_cell[2]};
+        L.atm_cells = F.ba_atm;
+    }
+    if (lev_ocn == 0) {
+        L.geom_ocn = m_geom_ocn;
+        L.ocn_n_cell = m_ocn_n_cell;
+    } else {
+        const auto& F = m_fine[lev_ocn];
+        L.geom_ocn = F.geom_ocn;
+        L.ocn_n_cell = {F.geom_ocn.Domain().length(0), F.geom_ocn.Domain().length(1), m_ocn_n_cell[2]};
+        L.ocn_cells = F.ba_ocn;
+    }
+    REMORAGetMasks(m_remora, &L.remora_mskr, nullptr, nullptr, lev_ocn);
+    ERFGetLandMask(m_erf, &L.erf_land, lev_atm);
     return L;
 }
 
 void
 CoasterMBContainer::SelectFineAtmosToOceanActiveViews ()
 {
-    for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+    for (int lev = 1; lev <= FineAtmosToOceanFinestLevel(); ++lev) {
         auto& F = m_fine[lev];
         F.a2o_active.resize(m_atmos_to_ocean_active_indices.size());
         for (int local_idx = 0; local_idx < static_cast<int>(F.a2o_active.size()); ++local_idx) {
@@ -1363,16 +1404,17 @@ CoasterMBContainer::SelectFineAtmosToOceanActiveViews ()
 void
 CoasterMBContainer::PackOceanToAtmosOnFineLevels (amrex::Real time)
 {
-    for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+    // Onto ERF level lev, from REMORA level src_ocn
+    for (int lev = 1; lev <= FineOceanToAtmosFinestLevel(); ++lev) {
         auto& F = m_fine[lev];
         const amrex::iMultiFab* erf_is_land = nullptr;
         ERFGetLandMask(m_erf, &erf_is_land, lev);
         REMORAPackSurfaceState(m_remora, F.o2a, time, F.weight_o2a.get(), F.index_o2a.get(),
-                               MAX_STENCIL_SIZE, erf_is_land, lev);
+                               MAX_STENCIL_SIZE, erf_is_land, F.src_ocn);
         if (m_couple_currents) {
             REMORAPackSurfaceCurrents(m_remora, *F.o2a[coupling::Uoce], *F.o2a[coupling::Voce],
                                       F.weight_o2a.get(), F.index_o2a.get(), MAX_STENCIL_SIZE,
-                                      erf_is_land, lev);
+                                      erf_is_land, F.src_ocn);
         }
         AbortOnNonFinite("PackSurfaceState (finer level)", F.o2a, m_ocean_to_atmos_names);
     }
@@ -1382,7 +1424,7 @@ void
 CoasterMBContainer::ApplyOceanToAtmosOnLevels (const amrex::Vector<amrex::MultiFab*>& state,
                                                amrex::Real time)
 {
-    const int nlev = FineExchangeFinestLevel() + 1;
+    const int nlev = FineOceanToAtmosFinestLevel() + 1;
     amrex::Vector<amrex::Vector<amrex::MultiFab*>> by_lev(nlev);
     amrex::Vector<const amrex::iMultiFab*> valid(nlev, nullptr);
     amrex::Vector<const amrex::MultiFab*> cover(nlev, nullptr);
@@ -1399,7 +1441,8 @@ CoasterMBContainer::ApplyOceanToAtmosOnLevels (const amrex::Vector<amrex::MultiF
 void
 CoasterMBContainer::PackAtmosToOceanOnFineLevels (amrex::Real time)
 {
-    for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+    // Onto REMORA level lev, from ERF level lev
+    for (int lev = 1; lev <= FineAtmosToOceanFinestLevel(); ++lev) {
         auto& F = m_fine[lev];
         const amrex::MultiFab* mskr = nullptr;
         REMORAGetMasks(m_remora, &mskr, nullptr, nullptr, lev);
@@ -1414,7 +1457,7 @@ void
 CoasterMBContainer::ApplyAtmosToOceanOnLevels (const amrex::Vector<amrex::MultiFab*>& states,
                                                amrex::Real time)
 {
-    const int nlev = FineExchangeFinestLevel() + 1;
+    const int nlev = FineAtmosToOceanFinestLevel() + 1;
     amrex::Vector<amrex::Vector<amrex::MultiFab*>> by_lev(nlev);
     amrex::Vector<const amrex::MultiFab*> cover(nlev, nullptr);
     by_lev[0] = states;
@@ -1464,7 +1507,7 @@ CoasterMBContainer::ResetAtmosToOceanAccumulators ()
     for (auto& accumulator : m_atmos_to_ocean_accumulator_storage) {
         if (accumulator) { accumulator->setVal(0.0); }
     }
-    for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+    for (int lev = 1; lev <= FineAtmosToOceanFinestLevel(); ++lev) {
         for (auto& accumulator : m_fine[lev].a2o_accum) {
             if (accumulator) { accumulator->setVal(0.0); }
         }
@@ -1496,7 +1539,7 @@ CoasterMBContainer::AccumulateAtmosToOcean (amrex::Real weight,
             amrex::MultiFab::Saxpy(*accumulator,
                                    w, *m_atmos_to_ocean_active[local_idx],
                                    0, 0, 1, 0);
-            for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+            for (int lev = 1; lev <= FineAtmosToOceanFinestLevel(); ++lev) {
                 amrex::MultiFab::Saxpy(*m_fine[lev].a2o_accum[global_idx],
                                        w, *m_fine[lev].a2o_active[local_idx], 0, 0, 1, 0);
             }
@@ -1529,7 +1572,7 @@ CoasterMBContainer::DrainAtmosToOceanAccumulators ()
                                   *accumulator,
                                   0, 0, 1, 0);
             m_atmos_to_ocean_active[local_idx]->mult(inv, 0);
-            for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
+            for (int lev = 1; lev <= FineAtmosToOceanFinestLevel(); ++lev) {
                 amrex::MultiFab::Copy(*m_fine[lev].a2o_active[local_idx],
                                       *m_fine[lev].a2o_accum[global_idx], 0, 0, 1, 0);
                 m_fine[lev].a2o_active[local_idx]->mult(inv, 0);
@@ -1695,6 +1738,12 @@ CoasterMBContainer::NormalizeWeightsAndCheckConservation (amrex::MultiFab& weigh
         "index sentinel, so that cell will receive 0 rather than its lane fallback.");
 
     const amrex::Long n_covered = n_cells - n_uncovered;
+    if (n_covered == 0 && finer_level) {
+        amrex::Print() << "[driver] remap (" << label << "): no destination cell overlaps a source "
+                       << "cell on this level, so every cell keeps the value from the level below. "
+                       << "Expect this where the two solvers' refined regions are apart.\n";
+        return;
+    }
     if (n_covered == 0) {
         amrex::Print() << "[driver] WARNING remap (" << label << "): no destination cell overlaps any "
                        << "source cell. Every weight is zero, so this coupling direction carries no "
@@ -2352,26 +2401,36 @@ CoasterMBContainer::BuildRemapWeights ()
     // replaces, so it is put back after them.
     std::unique_ptr<amrex::MultiFab> erf_land_mask_level0 = std::move(m_erf_land_mask);
     for (int lev = 1; lev <= FineExchangeFinestLevel(); ++lev) {
-        amrex::Print() << "[driver] remap weights for level " << lev << "\n";
-        const RemapLevel fine = FineRemap(lev);
-        if (m_remap_spherical) {
-            BuildERFCornerMesh(lev);
-            BuildERFStagingPlan(fine);
-            if (m_use_two_way_coupling) {
+        auto& F = m_fine[lev];
+        if (F.has_ocn) {
+            amrex::Print() << "[driver] remap weights onto REMORA level " << lev
+                           << " from ERF level " << lev << "\n";
+            const RemapLevel fine = FineRemapAtmosToOcean(lev);
+            if (m_remap_spherical) {
+                BuildERFCornerMesh(lev);
+                BuildERFStagingPlan(fine);
+            }
+            BuildAtmosToOceanWeights(fine);
+            MoveToDefaultArena(F.weight_a2o);
+            MoveToDefaultArena(F.index_a2o);
+            MoveToDefaultArena(F.cover_a2o);
+            FreeSphericalRemapInputs();
+        }
+        if (m_use_two_way_coupling) {
+            amrex::Print() << "[driver] remap weights onto ERF level " << lev
+                           << " from REMORA level " << F.src_ocn << "\n";
+            const RemapLevel fine = FineRemapOceanToAtmos(lev);
+            if (m_remap_spherical) {
+                BuildERFCornerMesh(lev);
                 BuildREMORAStagingPlan(fine);
             }
+            BuildOceanToAtmosWeights(fine);
+            MoveToDefaultArena(F.weight_o2a);
+            MoveToDefaultArena(F.index_o2a);
+            MoveToDefaultArena(F.valid_o2a);
+            MoveToDefaultArena(F.cover_o2a);
+            FreeSphericalRemapInputs();
         }
-        BuildAtmosToOceanWeights(fine);
-        BuildOceanToAtmosWeights(fine);
-        auto& F = m_fine[lev];
-        MoveToDefaultArena(F.weight_a2o);
-        MoveToDefaultArena(F.index_a2o);
-        MoveToDefaultArena(F.cover_a2o);
-        MoveToDefaultArena(F.weight_o2a);
-        MoveToDefaultArena(F.index_o2a);
-        MoveToDefaultArena(F.valid_o2a);
-        MoveToDefaultArena(F.cover_o2a);
-        FreeSphericalRemapInputs();
     }
     m_erf_land_mask = std::move(erf_land_mask_level0);
 }
@@ -2999,7 +3058,7 @@ CoasterMBContainer::BuildERFStagingPlan (const RemapLevel& level)
     // REMORA box bounds, same treatment, on the rho layout every A2O lane uses.
     const MultiFab* remora_lon_dev = nullptr;
     const MultiFab* remora_lat_dev = nullptr;
-    REMORAGetAtmosToOceanPsiLonLat(m_remora, &remora_lon_dev, &remora_lat_dev, level.lev);
+    REMORAGetAtmosToOceanPsiLonLat(m_remora, &remora_lon_dev, &remora_lat_dev, level.lev_ocn);
     AMREX_ALWAYS_ASSERT(remora_lon_dev != nullptr && remora_lat_dev != nullptr);
     MultiFab lon_copy, lat_copy;
     const MultiFab* remora_lon = HostView(remora_lon_dev, lon_copy);
@@ -3015,7 +3074,7 @@ CoasterMBContainer::BuildERFStagingPlan (const RemapLevel& level)
         const int b = mfi.index();
         // One extra node ring of margin around the box's rho cells. A finer level's boxes
         // take their own nodes only, as the ring past them need not be filled.
-        const Box nbx = (level.lev == 0)
+        const Box nbx = (level.lev_ocn == 0)
             ? grow(mfi.validbox(), IntVect(1,1,0)) & remora_lon->boxArray().minimalBox()
             : mfi.validbox();
         auto const& lon = remora_lon->const_array(mfi);
@@ -3078,7 +3137,7 @@ CoasterMBContainer::BuildERFStagingPlan (const RemapLevel& level)
     plan.node_mf->setVal(0.0);
     // A staged cell no ERF box of a finer level covers counts as land, so that neither
     // the overlap loop nor the donor search takes it
-    plan.land_mf->setVal((level.lev == 0) ? 0.0 : 1.0);
+    plan.land_mf->setVal((level.lev_atm == 0) ? 0.0 : 1.0);
 
     // Identity index mapping: the staging BoxArrays are already expressed in ERF
     // index space, so no shift or permutation is needed.
@@ -3096,7 +3155,7 @@ CoasterMBContainer::BuildERFStagingPlan (const RemapLevel& level)
 
     NonLocalBC::ParallelCopy(*plan.node_mf, erf_node, *plan.node_cmd, 0, 0, 2, dtos);
     NonLocalBC::ParallelCopy(*plan.land_mf, *m_erf_land_mask, *plan.cell_cmd, 0, 0, 1, dtos);
-    if (level.lev > 0) {
+    if (level.lev_atm > 0) {
         MultiFab ones(erf_cell_ba, m_erf_land_mask->DistributionMap(), 1, 0);
         ones.setVal(1.0);
         plan.covered_mf = std::make_unique<MultiFab>(plan.cell_ba, remora_dm, 1, 0, HostArenaInfo());
@@ -3139,7 +3198,7 @@ CoasterMBContainer::BuildREMORAStagingPlan (const RemapLevel& level)
 
     const MultiFab* remora_lon = nullptr;
     const MultiFab* remora_lat = nullptr;
-    REMORAGetAtmosToOceanPsiLonLat(m_remora, &remora_lon, &remora_lat, level.lev);
+    REMORAGetAtmosToOceanPsiLonLat(m_remora, &remora_lon, &remora_lat, level.lev_ocn);
     AMREX_ALWAYS_ASSERT(remora_lon != nullptr && remora_lat != nullptr);
 
     const MultiFab* remora_mskr = level.remora_mskr;
@@ -3285,7 +3344,7 @@ CoasterMBContainer::BuildREMORAStagingPlan (const RemapLevel& level)
     NonLocalBC::ParallelCopy(*plan.node_mf, *remora_lon, *plan.node_cmd, 0, 0, 1, dtos);
     NonLocalBC::ParallelCopy(*plan.node_mf, *remora_lat, *plan.node_cmd, 0, 1, 1, dtos);
     NonLocalBC::ParallelCopy(*plan.wet_mf, *remora_mskr, *plan.cell_cmd, 0, 0, 1, dtos);
-    if (level.lev > 0) {
+    if (level.lev_ocn > 0) {
         MultiFab ones(remora_cell_ba, remora_mskr->DistributionMap(), 1, 0);
         ones.setVal(1.0);
         plan.covered_mf = std::make_unique<MultiFab>(plan.cell_ba, erf_dm, 1, 0, HostArenaInfo());
@@ -3307,7 +3366,6 @@ CoasterMBContainer::RemapLevel
 CoasterMBContainer::Level0Remap () const
 {
     RemapLevel L;
-    L.lev = 0;
     L.geom_atm = m_geom;
     L.geom_ocn = m_geom_ocn;
     L.atm_rb = m_atm_rb;
@@ -3334,7 +3392,7 @@ CoasterMBContainer::BuildAtmosToOceanWeights (const RemapLevel& level)
     const MultiFab* remora_lon_dev = nullptr;
     const MultiFab* remora_lat_dev = nullptr;
     if (m_remap_spherical) {
-        REMORAGetAtmosToOceanPsiLonLat(m_remora, &remora_lon_dev, &remora_lat_dev, level.lev);
+        REMORAGetAtmosToOceanPsiLonLat(m_remora, &remora_lon_dev, &remora_lat_dev, level.lev_ocn);
     }
     MultiFab lon_copy, lat_copy;
     const MultiFab* remora_lon = HostView(remora_lon_dev, lon_copy);
@@ -3381,7 +3439,7 @@ CoasterMBContainer::BuildAtmosToOceanWeights (const RemapLevel& level)
     // from the level below, which level 0's donors already reached.
     const bool donor_fill_can_run =
         (m_remap_donor_fill_mode == DonorFillMode::Coawst) && m_remap_spherical &&
-        level.lev == 0;
+        level.lev_ocn == 0;
     if (donor_fill_can_run && !m_donor_fill_a2o_mf) {
         m_donor_fill_a2o_mf = std::make_unique<iMultiFab>(
             weight_mf->boxArray(), weight_mf->DistributionMap(), 1, 0, HostArenaInfo());
@@ -4101,7 +4159,7 @@ CoasterMBContainer::BuildOceanToAtmosWeights (const RemapLevel& level)
         amrex::Long n_classified = 0;
         for (const auto& t : owner_match) { n_classified += t.count; }
         amrex::Print() << "[driver] O2A SST owner match over " << n_cells << " ERF surface cells"
-                       << (level.lev > 0 ? " on level " + std::to_string(level.lev) : std::string{})
+                       << (level.lev_atm > 0 ? " on level " + std::to_string(level.lev_atm) : std::string{})
                        << (m_remap_spherical ? " (lon/lat in REMORA's convention)" : " (x/y in m)")
                        << ":\n";
         for (const auto& l : lines) {
@@ -4122,7 +4180,7 @@ CoasterMBContainer::BuildOceanToAtmosWeights (const RemapLevel& level)
 
         // 1 where the cell is not Coupled, for the level-0 O2A min/max diagnostics,
         // which otherwise count the zero-filled cells as ocean.
-        if (level.lev == 0) {
+        if (level.lev_atm == 0) {
             m_o2a_uncoupled_mask = std::make_unique<MultiFab>(valid_o2a->boxArray(),
                                                               valid_o2a->DistributionMap(), 1, 0);
             for (MFIter mfi(*m_o2a_uncoupled_mask); mfi.isValid(); ++mfi) {
@@ -4468,9 +4526,11 @@ CoasterMBContainer::WriteExchangePlotfiles (amrex::Real o2a_time,
             ValidateFields(("Exchange validation ocean->atmos" + suffix).c_str(),
                            m_fine[lev].o2a, m_ocean_to_atmos_names, o2a_time, ocean_step, true);
         }
-        ValidateFields(("Exchange validation atmos->ocean" + suffix).c_str(),
-                       m_fine[lev].a2o_active, m_atmos_to_ocean_active_names, a2o_time,
-                       ocean_step, false);
+        if (m_fine[lev].has_ocn) {
+            ValidateFields(("Exchange validation atmos->ocean" + suffix).c_str(),
+                           m_fine[lev].a2o_active, m_atmos_to_ocean_active_names, a2o_time,
+                           ocean_step, false);
+        }
     }
 
     if (m_use_two_way_coupling) {
@@ -4528,7 +4588,8 @@ CoasterMBContainer::WriteExchangePlotfile (
     }
 
     const std::string plotfilename = amrex::Concatenate(prefix, static_cast<int>(ocean_step), 5);
-    const int finest = FineExchangeFinestLevel();
+    const int finest = ocean_to_atmos ? FineOceanToAtmosFinestLevel()
+                                      : FineAtmosToOceanFinestLevel();
     if (finest == 0) {
         amrex::WriteSingleLevelPlotfile(plotfilename, plot_mf, names, geom, time,
                                         static_cast<int>(ocean_step));
@@ -4709,7 +4770,7 @@ CoasterMBContainer::AdvanceBlocks (int ocean_steps)
             // tell an uncovered cell's zero fill from a genuine ocean value,
             // and would overwrite its own wrflowinp SST with 0 K wherever the
             // ocean grid does not reach the atmosphere footprint.
-            if (FineExchangeFinestLevel() > 0) {
+            if (FineOceanToAtmosFinestLevel() > 0) {
                 ApplyOceanToAtmosOnLevels(state, time);
             } else {
                 ERFApplyOceanSurfaceState(m_erf, state, time, m_valid_o2a_mf.get());
@@ -4788,7 +4849,7 @@ CoasterMBContainer::AdvanceBlocks (int ocean_steps)
             BL_PROFILE("Driver::Apply_Atmos");
             ValidateFields("Pre-apply atmos->ocean validation",
                            states, m_atmos_to_ocean_active_names, time, ocean_step, false);
-            if (FineExchangeFinestLevel() > 0) {
+            if (FineAtmosToOceanFinestLevel() > 0) {
                 ApplyAtmosToOceanOnLevels(states, time);
             } else if (ActiveAtmosToOceanContract() == coupling::AtmosToOceanContract::FluxPassing) {
                 REMORAApplyAtmosphericFluxes(m_remora, states, time);

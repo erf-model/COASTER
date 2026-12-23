@@ -364,10 +364,12 @@ Each plotfile directory contains an ``exchange_info`` file that records each lan
 time-averaged. Plotfiles of time-averaged fields are stamped at the interval
 midpoint.
 
-With ``driver.exchange_resolution = finest`` the plotfiles hold every level, and
-an extra field ``cover``: the fraction of each cell covered by the other
-solver's grids on that level, 0 where the cell has no remapped value. It is set
-to 1 on level 0. The finer levels hold the remapped values alone, before the
+With ``driver.exchange_resolution = finest`` each plotfile holds every level of
+the receiving solver that takes remapped fields, and an extra field ``cover``:
+the fraction of each cell covered by the grids of the level it is remapped from,
+0 where the cell has no remapped value. It is set to 1 on level 0. If only level
+0 takes remapped fields, the plotfile has that level alone and no ``cover``. The
+finer levels hold the remapped values alone, before the
 receiving solver combines them with the level below.
 
 Remap weights
